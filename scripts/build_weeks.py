@@ -1,0 +1,234 @@
+"""Turn the raw deduction sheet into site/data/weeks.json.
+
+Usage: python scripts/build_weeks.py <sheet_dir> <data_dir>
+
+Reads <data_dir>/items.json and writes <data_dir>/weeks.json plus
+<data_dir>/week-items.json (only the items the weeks reference, so the weekly
+view loads without the full item database).
+
+The history tab lists every week as two rows: the hint row (period, theme and the
+keyword shown for each slot) and the answer row (the gear names that earned a gold
+mark). Answer names are free text in Simplified Chinese ("隆卡XX战甲/铠甲/长衣",
+"星绒治愈/咏咒长手套 ..."), so each one is expanded and matched against the item
+database to get item IDs.
+"""
+import datetime
+import json
+import re
+import sys
+
+from opencc import OpenCC
+
+TO_TW = OpenCC('s2tw').convert
+
+SLOTS = [
+    # sheet column, key, item-db slot
+    (3, 'head', '頭部'),
+    (4, 'body', '身體'),
+    (5, 'hands', '手部'),
+    (6, 'legs', '腿部'),
+    (7, 'feet', '腳部'),
+    (8, 'ears', '耳飾'),
+    (9, 'neck', '項鍊'),
+    (10, 'wrist', '手鐲'),
+    (11, 'ringR', '戒指'),
+    (12, 'ringL', '戒指'),
+]
+HISTORY_TAB = 'BB08J2'
+CURRENT_TAB = 'dewveu'
+FIRST_ROW = 149
+FIRST_CN_PERIOD = 16                    # the sheet's own note: CN period 1 = global week 16
+FIRST_CN_DATE = datetime.date(2018, 5, 15)
+WILDCARD = re.compile(r'XX|xx|ＸＸ|X(?=色)|\*')
+BRACKETS = re.compile(r'[（(【\[][^）)】\]]*[）)】\]]')
+
+
+def text(v):
+    return '' if v is None else str(v).replace('\xa0', ' ').strip()
+
+
+def load_items(path):
+    items = json.load(open(path, encoding='utf-8'))
+    by_slot = {}
+    for iid, it in items.items():
+        name = it.get('zh')
+        if name and it.get('s'):
+            by_slot.setdefault(it['s'], []).append((name, int(iid)))
+    return items, by_slot
+
+
+def pattern(name):
+    parts = WILDCARD.split(name)
+    return '.*'.join(re.escape(p) for p in parts)
+
+
+def find(names, pat, anchored=True):
+    rx = re.compile(f'^{pat}$' if anchored else pat)
+    return [iid for name, iid in names if rx.search(name)]
+
+
+def expand(token):
+    """'半熊革御敌/制敌衬裤' -> ['半熊革御敌衬裤', '半熊革制敌衬裤'] candidates.
+
+    The shared prefix/suffix isn't marked, so return every split; the caller keeps
+    the one whose names exist.
+    """
+    parts = [p for p in token.split('/') if p]
+    if len(parts) < 2:
+        return [[token]]
+    first, last, mids = parts[0], parts[-1], parts[1:-1]
+    options = []
+    for i in range(len(last) + 1):            # suffix shared by all = last[i:]
+        suffix = last[i:]
+        for j in range(len(first) + 1):       # prefix shared by all = first[:j]
+            prefix = first[:j]
+            names = [first + suffix] + [prefix + m + suffix for m in mids] + [prefix + last]
+            options.append(names)
+    return options
+
+
+def match_token(token, names):
+    token = BRACKETS.sub('', token).strip('/ ，,、')
+    if not token or len(token) < 2:
+        return []
+    best = []
+    for option in expand(token):
+        hits = [find(names, pattern(n)) for n in option]
+        found = sum(1 for h in hits if h)
+        if found > len([h for h in best if h]):
+            best = hits
+            if found == len(option):
+                break
+    ids = [i for h in best for i in h]
+    if not ids:
+        # Fall back to a substring match on each part, e.g. 'X色风信子头花'.
+        for part in token.split('/'):
+            if len(part) >= 3:
+                ids += find(names, pattern(part), anchored=False)
+    return list(dict.fromkeys(ids))
+
+
+def match_answer(answer, names):
+    ids = []
+    for token in re.split(r'[\s│|]+', answer):
+        ids += match_token(token, names)
+    return list(dict.fromkeys(ids))
+
+
+def infer_from_hint(hint, names):
+    """Last resort for a hint nobody has answered yet: items whose name contains it."""
+    if len(hint) < 2:
+        return []
+    return find(names, re.escape(hint), anchored=False)
+
+
+def period_date(period):
+    return (FIRST_CN_DATE + datetime.timedelta(weeks=period - FIRST_CN_PERIOD)).isoformat()
+
+
+def main():
+    sheet_dir, data_dir = sys.argv[1:3]
+    items_path = f'{data_dir}/items.json'
+    hist = json.load(open(f'{sheet_dir}/{HISTORY_TAB}.json', encoding='utf-8'))
+    cur = json.load(open(f'{sheet_dir}/{CURRENT_TAB}.json', encoding='utf-8'))
+    items, by_slot = load_items(items_path)
+
+    # Hint rows have a theme in column C; the next non-empty row holds the answers.
+    hint_rows = [r for r in range(FIRST_ROW, 1100) if text(hist.get(str(r), {}).get('2'))]
+    latest = int(text(cur.get('1', {}).get('5')) or 0)
+
+    weeks = []
+    for n, r in enumerate(hint_rows):
+        row = hist[str(r)]
+        period = int(text(row.get('1')) or 0) or (latest - n)
+        if period < FIRST_CN_PERIOD:
+            continue                             # global-only weeks, English names
+        nxt = hint_rows[n + 1] if n + 1 < len(hint_rows) else r + 2
+        ans_row = {}
+        for rr in range(r + 1, nxt):
+            ans_row.update({k: v for k, v in hist.get(str(rr), {}).items() if text(v)})
+        slots = []
+        for col, key, db_slot in SLOTS:
+            hint = text(row.get(str(col)))
+            if not hint:
+                continue
+            answer = text(ans_row.get(str(col)))
+            slots.append({
+                'slot': key,
+                'hint': hint,
+                'answer': answer,
+                'items': match_answer(answer, by_slot.get(db_slot, [])) if answer else [],
+            })
+        weeks.append({'period': period, 'date': period_date(period),
+                      'theme': text(row.get('2')), 'slots': slots})
+
+    weeks.sort(key=lambda w: -w['period'])
+
+    # The sheet only answers a hint once players have tested it. For any slot still
+    # unanswered, borrow the answer from the most recent week with the same hint in
+    # the same slot, then fall back to a name search on the hint itself.
+    seen = {}
+    for w in reversed(weeks):
+        for s in w['slots']:
+            if s['items']:
+                seen[(s['slot'], s['hint'])] = (w['period'], s['answer'], s['items'])
+    for w in weeks:
+        for s in w['slots']:
+            past = [p for p in weeks if p['period'] < w['period']
+                    and any(o['slot'] == s['slot'] and o['hint'] == s['hint'] for o in p['slots'])]
+            s['seen'] = [p['period'] for p in past][:10]
+            if s['items']:
+                s['basis'] = 'sheet'
+                continue
+            prev = seen.get((s['slot'], s['hint']))
+            if prev and prev[0] != w['period']:
+                s['basis'], s['from'], s['answer'], s['items'] = 'history', prev[0], prev[1], prev[2]
+                continue
+            db_slot = dict((k, d) for _, k, d in SLOTS)[s['slot']]
+            guess = infer_from_hint(s['hint'], by_slot.get(db_slot, []))
+            s['basis'], s['items'] = ('guess', guess[:40]) if guess else ('none', [])
+
+    # Notes for the current week ("可选方案" with acquisition hints written by the sheet's editors).
+    notes = {}
+    for r in range(len(cur) + 40):
+        row = cur.get(str(r), {})
+        if text(row.get('1')) == '可选方案':
+            label = text(cur.get(str(r - 3), {}).get('1'))
+            notes[label] = text(row.get('2'))
+    rules = text(cur.get('19', {}).get('9'))
+    if weeks and weeks[0]['period'] == latest:
+        weeks[0]['notes'] = notes
+
+    # The sheet is in Simplified Chinese; the site shows Traditional.
+    for w in weeks:
+        w['theme'] = TO_TW(w['theme'])
+        for s in w['slots']:
+            s['hint'], s['answer'] = TO_TW(s['hint']), TO_TW(s['answer'])
+        if 'notes' in w:
+            w['notes'] = {TO_TW(k): TO_TW(v) for k, v in w['notes'].items()}
+    rules = TO_TW(rules)
+
+    used = sorted({i for w in weeks for s in w['slots'] for i in s['items']})
+    dye_items = {d['item'] for d in json.load(open(f'{data_dir}/dyes.json', encoding='utf-8')) if d.get('item')}
+    subset = sorted(set(used) | dye_items)
+    out = {
+        'generated': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='minutes'),
+        'latest': latest,
+        'rules': rules,
+        'weeks': weeks,
+    }
+    with open(f'{data_dir}/weeks.json', 'w', encoding='utf-8') as f:
+        json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
+    with open(f'{data_dir}/week-items.json', 'w', encoding='utf-8') as f:
+        json.dump({str(i): items[str(i)] for i in subset if str(i) in items}, f, ensure_ascii=False, separators=(',', ':'))
+
+    total = sum(1 for w in weeks for s in w['slots'])
+    by_basis = {}
+    for w in weeks:
+        for s in w['slots']:
+            by_basis[s['basis']] = by_basis.get(s['basis'], 0) + 1
+    print(f'{len(weeks)} weeks, {total} slots, {len(used)} distinct items; basis: {by_basis}')
+
+
+if __name__ == '__main__':
+    main()

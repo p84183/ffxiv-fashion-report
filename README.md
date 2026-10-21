@@ -1,0 +1,31 @@
+# FF14 時尚品鑑搭配查詢
+
+每週時尚品鑑的 80 分／滿分搭配，以及每件裝備、染劑的取得方式。純靜態網頁，放在 GitHub Pages。
+
+## 資料來源
+
+- 搭配：[FF14 時尚品鑑往期統計](https://docs.qq.com/sheet/DY2lCeEpwemZESm5q)（騰訊文件，游玩C哩醬等人整理）。表格每週列出各部位的提示關鍵字和拿過金牌的裝備。
+- 裝備、染劑與取得方式：[FFXIV Teamcraft](https://github.com/ffxiv-teamcraft/ffxiv-teamcraft) 和 [ffxiv-datamining-cn](https://github.com/thewakingsands/ffxiv-datamining-cn)。
+
+## 推算方式
+
+1. `scripts/fetch_sheet.py` 從騰訊文件抓「（电脑端）时尚品鉴」和「（电脑端）本期推测」兩個分頁，存成 `data/sheet/*.json`。
+2. `scripts/build_weeks.py` 把表格裡每週每個部位的答案文字（像「隆卡XX战甲/铠甲/长衣」「半熊革御敌/制敌衬裤」）展開、比對道具資料庫的簡中名稱，得到道具 ID。
+   - 表格有答案就用表格的（「表格答案」）。
+   - 表格還沒填的部位，沿用最近一次同部位、同提示那週的答案（「往期同提示」）。
+   - 都沒有的話，找名稱含提示關鍵字的道具（「名稱推測」，準確度較低）。
+3. 80 分搭配：依表格的得分規則（基本分 68，有首飾提示時 70；防具金牌 +8、首飾 +6），挑最好拿的部位湊到 80 分。最好拿的順序是金幣商店、製作、其他貨幣商店、任務／雇員、副本、成就、商城。
+4. 期數換算日期：國服第 16 期是 2018-05-15，之後每週一期。
+
+## 自動更新
+
+`.github/workflows/update.yml` 每 6 小時重抓表格、重建資料，有變動就 commit 並重新部署；每週二另外重建道具資料。
+
+## 本機建置
+
+```sh
+pip install opencc-python-reimplemented
+python scripts/fetch_sheet.py data/sheet
+python scripts/build_weeks.py data/sheet site/data
+cd site && python -m http.server
+```
