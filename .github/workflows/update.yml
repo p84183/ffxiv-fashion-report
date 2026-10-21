@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: '17 */6 * * *'   # pull the sheet every 6 hours
+    - cron: '17 12 * * 2-6'  # Tue–Sat: new hints land Tuesday, dye answers Friday
     - cron: '41 9 * * 2'     # Tuesdays (after the weekly reset): also refresh item data
 
 permissions:

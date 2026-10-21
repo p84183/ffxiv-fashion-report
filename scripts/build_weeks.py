@@ -112,7 +112,7 @@ def match_token(token, names):
 
 def match_answer(answer, names):
     ids = []
-    for token in re.split(r'[\s│|]+', answer):
+    for token in re.split(r'[\s│|丨]+', answer):
         ids += match_token(token, names)
     return list(dict.fromkeys(ids))
 
@@ -126,13 +126,16 @@ def infer_from_hint(hint, names):
 
 # ---- bilibili weekly videos (游玩C哩酱): per-slot answers and the dye guide ----
 
-VIDEO_SLOTS = [  # label keyword in the video text -> slot key; order matters
-    ('武器', 'weapon'), ('头', 'head'), ('身体', 'body'), ('手部', 'hands'), ('腿', 'legs'),
-    ('脚', 'feet'), ('耳', 'ears'), ('颈', 'neck'), ('项', 'neck'), ('腕', 'wrist'),
-    ('手镯', 'wrist'), ('右', 'ringR'), ('左', 'ringL'), ('戒指', 'ringR'),
+VIDEO_SLOTS = [  # label keyword in the video text -> slot key; order matters (手腕/手镯/左手戒指 before 手)
+    ('武', 'weapon'), ('头', 'head'), ('身', 'body'), ('腕', 'wrist'), ('镯', 'wrist'), ('手饰', 'wrist'),
+    ('左', 'ringL'), ('右', 'ringR'), ('戒', 'ringR'), ('指', 'ringR'), ('手', 'hands'),
+    ('腿', 'legs'), ('脚', 'feet'), ('耳', 'ears'), ('颈', 'neck'), ('项', 'neck'),
 ]
-DESC_BLOCK = re.compile(r'【([^】]+)】\s*提示内容[:：]\s*([^\n]*)\n(.*?)(?=\n\s*\n|\n【|\n-\s*(?:\n|$)|$)', re.S)
-DYE_LINE = re.compile(r'^\s*([^：:\s]{1,6})[：:]\s*([^-－—\s]+)\s*[-－—]\s*([^（(\s]+)\s*(?:[（(](.*)[）)])?\s*$')
+DESC_BLOCK = re.compile(r'【([^】]+)】\s*\*?\s*提示内容[:：]\s*([^\n]*)\n(.*?)(?=\n\s*\n|\n【|\n-\s*(?:\n|$)|$)', re.S)
+# 头部：紫-莲花粉（NPC霞，216g）   (newer)
+DYE_LINE = re.compile(r'^\s*([^：:\s]{1,6})[：:]\s*([^-－—\s]+)\s*[-－—]\s*([^（(\s]+)\s*(?:[（(](.*?)[）)]?)?\s*$')
+# 头部 黑色 煤烟黑染剂（鸟人蛮族216金）   (older)
+DYE_LINE_OLD = re.compile(r'^\s*(\S{1,6})\s+(\S{1,3}色)\s+([^（(\s]+?)(?:染剂)?\s*(?:[（(](.*?)[）)]?|\s+(.*))?\s*$')
 
 
 def video_slot(label):
@@ -149,34 +152,57 @@ def parse_desc(desc):
         key = video_slot(label)
         if not key:
             continue
-        lines = [ln.strip() for ln in body.splitlines() if ln.strip() and not ln.strip().startswith('——')]
-        names = [re.split(r'[（(]', ln, maxsplit=1)[0].strip() for ln in lines]
+        # Before Friday the video only guesses; it says so with a ※...推测...※ line.
+        lines = [ln.strip() for ln in body.splitlines()
+                 if ln.strip() and not ln.strip().startswith('——') and '※' not in ln]
+        names = [re.split(r'[（(\s]', ln, maxsplit=1)[0].strip() for ln in lines]
         hint = re.split(r'[（(]', hint, maxsplit=1)[0].strip()
-        out[key] = {'hint': hint, 'names': [n for n in names if n], 'lines': lines}
+        out[key] = {'hint': hint, 'names': [n for n in names if n], 'lines': lines,
+                    'guess': '推测' in body and '※' in body}
     return out
+
+
+DYE_ALIAS = {'无暇白': '无瑕白', '虹膜紫': '鸢尾紫', '红宝石红': '宝石红'}  # typos in old comments
 
 
 def parse_dye(comment, dyes_by_zh):
     if not comment:
         return [], ''
     comment = html.unescape(comment)
-    dyes = []
+    dyes, seen = [], set()
     for ln in comment.splitlines():
         m = DYE_LINE.match(ln)
-        if not m:
-            continue
-        label, shade, color, note = m.groups()
+        if m:
+            label, shade, color, note = m.groups()
+        else:
+            m = DYE_LINE_OLD.match(ln)
+            if not m:
+                continue
+            label, shade, color, note, note2 = m.groups()
+            shade, note = shade.rstrip('色'), note or note2
         key = video_slot(label)
-        if not key:
+        if not key or key in seen:
             continue
-        d = dyes_by_zh.get(color) or {}
+        color = DYE_ALIAS.get(color.removesuffix('染剂'), color.removesuffix('染剂'))
+        d = dyes_by_zh.get(color)
+        if not d:
+            continue  # typo'd or free-text line, not a colour we can show
+        seen.add(key)
         dyes.append({'slot': key, 'shade': shade, 'color': color, 'hex': d.get('hex'),
-                     'item': d.get('item'), 'stain': d.get('id'), 'note': note or ''})
-    easy = ''
-    m = re.search(r'简易\s*80\s*分\s*\n(.*?)(?:\n-|$)', comment, re.S)
-    if m:
-        easy = m.group(1).strip()
-    return dyes, easy
+                     'item': d.get('item'), 'stain': d.get('id'), 'note': (note or '').strip()})
+    # The 80-point tips run from the first "80分" heading to the closing reminders.
+    easy, on = [], False
+    for ln in comment.splitlines():
+        t = ln.strip()
+        if not on:
+            on = '80分' in t and ('简易' in t or '攻略' in t)
+            if on and not t.startswith('【'):
+                continue
+        elif any(k in t for k in ('不及格', '请注意', '两件正解')):
+            break
+        if on and t and t != '-':
+            easy.append(t)
+    return dyes, '\n'.join(easy)
 
 
 def period_date(period):
@@ -240,7 +266,7 @@ def main():
             if slot is None:
                 slot = {'slot': key, 'hint': blk['hint'], 'answer': '', 'items': []}
                 w['slots'].append(slot)
-            if not slot['items'] and blk['names']:
+            if not slot['items'] and blk['names'] and not blk['guess']:
                 ids = []
                 for n in blk['names']:
                     ids += match_answer(n.replace(' ', ''), by_slot.get(db_slot_of[key], []))

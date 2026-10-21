@@ -19,7 +19,7 @@
 
 ## 自動更新
 
-`.github/workflows/update.yml` 每 6 小時重抓表格、重建資料，有變動就 commit 並重新部署；每週二另外重建道具資料。
+`.github/workflows/update.yml` 週二到週六每天重抓表格與 B 站攻略、重建資料，有變動就 commit 並重新部署；每週二另外重建道具資料。
 
 ## 本機建置
 

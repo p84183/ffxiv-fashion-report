@@ -94,7 +94,9 @@ def main():
             continue
         period = m.group(1)
         old = cache.get(period)
-        if old and old.get('bvid') == v['bvid'] and old.get('dye') and old.get('full_desc'):
+        # Old videos without a dye comment won't grow one; only recheck the last few weeks.
+        settled = old and (old.get('dye') or time.time() - v['pubdate'] > 14 * 86400)
+        if old and old.get('bvid') == v['bvid'] and old.get('full_desc') and settled:
             continue
         entry = {'bvid': v['bvid'], 'aid': v['aid'], 'title': v['title'], 'pubdate': v['pubdate'],
                  'desc': v.get('desc', '')}
