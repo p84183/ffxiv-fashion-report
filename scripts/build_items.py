@@ -75,10 +75,11 @@ for iid, it in items_db.items():
     n = it.get("name") or {}
     if not (n.get("zh") or n.get("tw") or n.get("en")):
         continue
-    if it.get("equipable"):
-        s = slot_name(item_slot.get(iid) or it.get("equipSlotCategory"))
-        if s:
-            targets[iid] = {"slot": s}
+    # "equipable" is only set on gear with stats; glamour-only pieces (冬意毛衣 etc.)
+    # lack it, so go by the equip slot instead.
+    s = slot_name(item_slot.get(iid) or it.get("equipSlotCategory"))
+    if s:
+        targets[iid] = {"slot": s}
     elif (n.get("zh") or "").endswith("染剂") or (n.get("en") or "").endswith(" Dye"):
         targets[iid] = {"slot": "染劑"}
 

@@ -1,0 +1,355 @@
+"""Turn the raw deduction sheet into site/data/weeks.json.
+
+Usage: python scripts/build_weeks.py <sheet_dir> <data_dir>
+
+Reads <data_dir>/items.json and writes <data_dir>/weeks.json plus
+<data_dir>/week-items.json (only the items the weeks reference, so the weekly
+view loads without the full item database).
+
+The history tab lists every week as two rows: the hint row (period, theme and the
+keyword shown for each slot) and the answer row (the gear names that earned a gold
+mark). Answer names are free text in Simplified Chinese ("隆卡XX战甲/铠甲/长衣",
+"星绒治愈/咏咒长手套 ..."), so each one is expanded and matched against the item
+database to get item IDs.
+"""
+import datetime
+import html
+import json
+import os
+import re
+import sys
+
+from opencc import OpenCC
+
+TO_TW = OpenCC('s2tw').convert
+
+SLOTS = [
+    # sheet column, key, item-db slot
+    (3, 'head', '頭部'),
+    (4, 'body', '身體'),
+    (5, 'hands', '手部'),
+    (6, 'legs', '腿部'),
+    (7, 'feet', '腳部'),
+    (8, 'ears', '耳飾'),
+    (9, 'neck', '項鍊'),
+    (10, 'wrist', '手鐲'),
+    (11, 'ringR', '戒指'),
+    (12, 'ringL', '戒指'),
+]
+HISTORY_TAB = 'BB08J2'
+CURRENT_TAB = 'dewveu'
+FIRST_ROW = 149
+FIRST_CN_PERIOD = 16                    # the sheet's own note: CN period 1 = global week 16
+FIRST_CN_DATE = datetime.date(2018, 5, 15)
+WILDCARD = re.compile(r'XX|xx|ＸＸ|X(?=色)|\*')
+BRACKETS = re.compile(r'[（(【\[][^）)】\]]*[）)】\]]')
+
+
+def text(v):
+    return '' if v is None else str(v).replace('\xa0', ' ').strip()
+
+
+def load_items(path):
+    items = json.load(open(path, encoding='utf-8'))
+    by_slot = {}
+    for iid, it in items.items():
+        name = it.get('zh')
+        if name and it.get('s'):
+            by_slot.setdefault(it['s'], []).append((name, int(iid)))
+    return items, by_slot
+
+
+def pattern(name):
+    parts = WILDCARD.split(name)
+    return '.*'.join(re.escape(p) for p in parts)
+
+
+def find(names, pat, anchored=True):
+    rx = re.compile(f'^{pat}$' if anchored else pat)
+    return [iid for name, iid in names if rx.search(name)]
+
+
+def expand(token):
+    """'半熊革御敌/制敌衬裤' -> ['半熊革御敌衬裤', '半熊革制敌衬裤'] candidates.
+
+    The shared prefix/suffix isn't marked, so return every split; the caller keeps
+    the one whose names exist.
+    """
+    parts = [p for p in token.split('/') if p]
+    if len(parts) < 2:
+        return [[token]]
+    first, last, mids = parts[0], parts[-1], parts[1:-1]
+    options = []
+    for i in range(len(last) + 1):            # suffix shared by all = last[i:]
+        suffix = last[i:]
+        for j in range(len(first) + 1):       # prefix shared by all = first[:j]
+            prefix = first[:j]
+            names = [first + suffix] + [prefix + m + suffix for m in mids] + [prefix + last]
+            options.append(names)
+    return options
+
+
+def match_token(token, names):
+    token = BRACKETS.sub('', token).strip('/ ，,、')
+    if not token or len(token) < 2:
+        return []
+    best = []
+    for option in expand(token):
+        hits = [find(names, pattern(n)) for n in option]
+        found = sum(1 for h in hits if h)
+        if found > len([h for h in best if h]):
+            best = hits
+            if found == len(option):
+                break
+    ids = [i for h in best for i in h]
+    if not ids:
+        # Fall back to a substring match on each part, e.g. 'X色风信子头花'.
+        for part in token.split('/'):
+            if len(part) >= 3:
+                ids += find(names, pattern(part), anchored=False)
+    return list(dict.fromkeys(ids))
+
+
+def match_answer(answer, names):
+    ids = []
+    for token in re.split(r'[\s│|丨]+', answer):
+        ids += match_token(token, names)
+    return list(dict.fromkeys(ids))
+
+
+def infer_from_hint(hint, names):
+    """Last resort for a hint nobody has answered yet: items whose name contains it."""
+    if len(hint) < 2:
+        return []
+    return find(names, re.escape(hint), anchored=False)
+
+
+# ---- bilibili weekly videos (游玩C哩酱): per-slot answers and the dye guide ----
+
+VIDEO_SLOTS = [  # label keyword in the video text -> slot key; order matters (手腕/手镯/左手戒指 before 手)
+    ('武', 'weapon'), ('头', 'head'), ('身', 'body'), ('腕', 'wrist'), ('镯', 'wrist'), ('手饰', 'wrist'),
+    ('左', 'ringL'), ('右', 'ringR'), ('戒', 'ringR'), ('指', 'ringR'), ('手', 'hands'),
+    ('腿', 'legs'), ('脚', 'feet'), ('耳', 'ears'), ('颈', 'neck'), ('项', 'neck'),
+]
+DESC_BLOCK = re.compile(r'【([^】]+)】\s*\*?\s*提示内容[:：]\s*([^\n]*)\n(.*?)(?=\n\s*\n|\n【|\n-\s*(?:\n|$)|$)', re.S)
+# 头部：紫-莲花粉（NPC霞，216g）   (newer)
+DYE_LINE = re.compile(r'^\s*([^：:\s]{1,6})[：:]\s*([^-－—\s]+)\s*[-－—]\s*([^（(\s]+)\s*(?:[（(](.*?)[）)]?)?\s*$')
+# 头部 黑色 煤烟黑染剂（鸟人蛮族216金）   (older)
+DYE_LINE_OLD = re.compile(r'^\s*(\S{1,6})\s+(\S{1,3}色)\s+([^（(\s]+?)(?:染剂)?\s*(?:[（(](.*?)[）)]?|\s+(.*))?\s*$')
+
+
+def video_slot(label):
+    for kw, key in VIDEO_SLOTS:
+        if kw in label:
+            return key
+    return None
+
+
+def parse_desc(desc):
+    """{slot: {'hint', 'names': [...], 'lines': [...]}} from a video description."""
+    out = {}
+    for label, hint, body in DESC_BLOCK.findall(desc or ''):
+        key = video_slot(label)
+        if not key:
+            continue
+        # Before Friday the video only guesses; it says so with a ※...推测...※ line.
+        lines = [ln.strip() for ln in body.splitlines()
+                 if ln.strip() and not ln.strip().startswith('——') and '※' not in ln]
+        names = [re.split(r'[（(\s]', ln, maxsplit=1)[0].strip() for ln in lines]
+        hint = re.split(r'[（(]', hint, maxsplit=1)[0].strip()
+        out[key] = {'hint': hint, 'names': [n for n in names if n], 'lines': lines,
+                    'guess': '推测' in body and '※' in body}
+    return out
+
+
+DYE_ALIAS = {'无暇白': '无瑕白', '虹膜紫': '鸢尾紫', '红宝石红': '宝石红'}  # typos in old comments
+
+
+def parse_dye(comment, dyes_by_zh):
+    if not comment:
+        return [], ''
+    comment = html.unescape(comment)
+    dyes, seen = [], set()
+    for ln in comment.splitlines():
+        m = DYE_LINE.match(ln)
+        if m:
+            label, shade, color, note = m.groups()
+        else:
+            m = DYE_LINE_OLD.match(ln)
+            if not m:
+                continue
+            label, shade, color, note, note2 = m.groups()
+            shade, note = shade.rstrip('色'), note or note2
+        key = video_slot(label)
+        if not key or key in seen:
+            continue
+        color = DYE_ALIAS.get(color.removesuffix('染剂'), color.removesuffix('染剂'))
+        d = dyes_by_zh.get(color)
+        if not d:
+            continue  # typo'd or free-text line, not a colour we can show
+        seen.add(key)
+        dyes.append({'slot': key, 'shade': shade, 'color': color, 'hex': d.get('hex'),
+                     'item': d.get('item'), 'stain': d.get('id'), 'note': (note or '').strip()})
+    # The 80-point tips run from the first "80分" heading to the closing reminders.
+    easy, on = [], False
+    for ln in comment.splitlines():
+        t = ln.strip()
+        if not on:
+            on = '80分' in t and ('简易' in t or '攻略' in t)
+            if on and not t.startswith('【'):
+                continue
+        elif any(k in t for k in ('不及格', '请注意', '两件正解')):
+            break
+        if on and t and t != '-':
+            easy.append(t)
+    return dyes, '\n'.join(easy)
+
+
+def period_date(period):
+    return (FIRST_CN_DATE + datetime.timedelta(weeks=period - FIRST_CN_PERIOD)).isoformat()
+
+
+def main():
+    sheet_dir, data_dir = sys.argv[1:3]
+    items_path = f'{data_dir}/items.json'
+    hist = json.load(open(f'{sheet_dir}/{HISTORY_TAB}.json', encoding='utf-8'))
+    cur = json.load(open(f'{sheet_dir}/{CURRENT_TAB}.json', encoding='utf-8'))
+    items, by_slot = load_items(items_path)
+
+    # Hint rows have a theme in column C; the next non-empty row holds the answers.
+    hint_rows = [r for r in range(FIRST_ROW, 1100) if text(hist.get(str(r), {}).get('2'))]
+    latest = int(text(cur.get('1', {}).get('5')) or 0)
+
+    weeks = []
+    for n, r in enumerate(hint_rows):
+        row = hist[str(r)]
+        period = int(text(row.get('1')) or 0) or (latest - n)
+        if period < FIRST_CN_PERIOD:
+            continue                             # global-only weeks, English names
+        nxt = hint_rows[n + 1] if n + 1 < len(hint_rows) else r + 2
+        ans_row = {}
+        for rr in range(r + 1, nxt):
+            ans_row.update({k: v for k, v in hist.get(str(rr), {}).items() if text(v)})
+        slots = []
+        for col, key, db_slot in SLOTS:
+            hint = text(row.get(str(col)))
+            if not hint:
+                continue
+            answer = text(ans_row.get(str(col)))
+            slots.append({
+                'slot': key,
+                'hint': hint,
+                'answer': answer,
+                'items': match_answer(answer, by_slot.get(db_slot, [])) if answer else [],
+            })
+        weeks.append({'period': period, 'date': period_date(period),
+                      'theme': text(row.get('2')), 'slots': slots})
+
+    weeks.sort(key=lambda w: -w['period'])
+
+    # Fill gaps from the weekly video: slots the sheet left empty or never listed,
+    # plus each week's acquisition notes and dye guide.
+    videos_path = f'{os.path.dirname(sheet_dir.rstrip("/"))}/bilibili/videos.json'
+    videos = json.load(open(videos_path, encoding='utf-8')) if os.path.exists(videos_path) else {}
+    dyes_by_zh = {d['zh']: d for d in json.load(open(f'{data_dir}/dyes.json', encoding='utf-8')) if d.get('zh')}
+    db_slot_of = {k: d for _, k, d in SLOTS}
+    for w in weeks:
+        v = videos.get(str(w['period']))
+        if not v:
+            continue
+        w['video'] = v['bvid']
+        parsed = parse_desc(v.get('desc'))
+        for key, blk in parsed.items():
+            if key not in db_slot_of:
+                continue
+            slot = next((x for x in w['slots'] if x['slot'] == key), None)
+            if slot is None:
+                slot = {'slot': key, 'hint': blk['hint'], 'answer': '', 'items': []}
+                w['slots'].append(slot)
+            if not slot['items'] and blk['names'] and not blk['guess']:
+                ids = []
+                for n in blk['names']:
+                    ids += match_answer(n.replace(' ', ''), by_slot.get(db_slot_of[key], []))
+                if ids:
+                    slot['items'] = list(dict.fromkeys(ids))
+                    slot['answer'] = ' '.join(blk['names'])
+                    slot['video'] = True
+        order = [k for _, k, _ in SLOTS]
+        w['slots'].sort(key=lambda x: order.index(x['slot']))
+        w['notes'] = {key: '\n'.join(blk['lines']) for key, blk in parsed.items() if blk['lines']}
+        w['dyes'], w['easy80'] = parse_dye(v.get('dye'), dyes_by_zh)
+
+    # The sheet only answers a hint once players have tested it. For any slot still
+    # unanswered, borrow the answer from the most recent week with the same hint in
+    # the same slot, then fall back to a name search on the hint itself.
+    seen = {}
+    for w in reversed(weeks):
+        for s in w['slots']:
+            if s['items']:
+                seen[(s['slot'], s['hint'])] = (w['period'], s['answer'], s['items'])
+    for w in weeks:
+        for s in w['slots']:
+            past = [p for p in weeks if p['period'] < w['period']
+                    and any(o['slot'] == s['slot'] and o['hint'] == s['hint'] for o in p['slots'])]
+            s['seen'] = [p['period'] for p in past][:10]
+            if s['items']:
+                s['basis'] = 'video' if s.pop('video', False) else 'sheet'
+                continue
+            prev = seen.get((s['slot'], s['hint']))
+            if prev and prev[0] != w['period']:
+                s['basis'], s['from'], s['answer'], s['items'] = 'history', prev[0], prev[1], prev[2]
+                continue
+            db_slot = dict((k, d) for _, k, d in SLOTS)[s['slot']]
+            guess = infer_from_hint(s['hint'], by_slot.get(db_slot, []))
+            s['basis'], s['items'] = ('guess', guess[:40]) if guess else ('none', [])
+
+    # Notes for the current week ("可选方案" with acquisition hints written by the sheet's editors).
+    notes = {}
+    for r in range(len(cur) + 40):
+        row = cur.get(str(r), {})
+        if text(row.get('1')) == '可选方案':
+            label = text(cur.get(str(r - 3), {}).get('1'))
+            notes[label] = text(row.get('2'))
+    rules = text(cur.get('19', {}).get('9'))
+    label_slot = {'身体防具': 'body', '头部防具': 'head', '手部防具': 'hands', '腿部防具': 'legs',
+                  '脚部防具': 'feet', '耳坠防具': 'ears'}
+    if weeks and weeks[0]['period'] == latest and not weeks[0].get('notes'):
+        weeks[0]['notes'] = {label_slot.get(k, k): v for k, v in notes.items() if v}
+
+    # The sheet is in Simplified Chinese; the site shows Traditional.
+    for w in weeks:
+        w['theme'] = TO_TW(w['theme'])
+        for s in w['slots']:
+            s['hint'], s['answer'] = TO_TW(s['hint']), TO_TW(s['answer'])
+        if 'notes' in w:
+            w['notes'] = {k: TO_TW(v) for k, v in w['notes'].items()}
+        for d in w.get('dyes', []):
+            d['shade'], d['color'], d['note'] = TO_TW(d['shade']), TO_TW(d['color']), TO_TW(d['note'])
+        if w.get('easy80'):
+            w['easy80'] = TO_TW(w['easy80'])
+    rules = TO_TW(rules)
+
+    used = sorted({i for w in weeks for s in w['slots'] for i in s['items']})
+    dye_items = {d['item'] for d in json.load(open(f'{data_dir}/dyes.json', encoding='utf-8')) if d.get('item')}
+    subset = sorted(set(used) | dye_items)
+    out = {
+        'generated': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='minutes'),
+        'latest': latest,
+        'rules': rules,
+        'weeks': weeks,
+    }
+    with open(f'{data_dir}/weeks.json', 'w', encoding='utf-8') as f:
+        json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
+    with open(f'{data_dir}/week-items.json', 'w', encoding='utf-8') as f:
+        json.dump({str(i): items[str(i)] for i in subset if str(i) in items}, f, ensure_ascii=False, separators=(',', ':'))
+
+    total = sum(1 for w in weeks for s in w['slots'])
+    by_basis = {}
+    for w in weeks:
+        for s in w['slots']:
+            by_basis[s['basis']] = by_basis.get(s['basis'], 0) + 1
+    print(f'{len(weeks)} weeks, {total} slots, {len(used)} distinct items; basis: {by_basis}')
+
+
+if __name__ == '__main__':
+    main()

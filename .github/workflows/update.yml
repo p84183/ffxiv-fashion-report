@@ -1,0 +1,85 @@
+name: Update data and deploy
+
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      rebuild_items:
+        description: Also rebuild items.json / dyes.json from Teamcraft
+        type: boolean
+        default: false
+  schedule:
+    - cron: '17 12 * * 2-6'  # Tue–Sat: new hints land Tuesday, dye answers Friday
+    - cron: '41 9 * * 2'     # Tuesdays (after the weekly reset): also refresh item data
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install opencc-python-reimplemented==0.1.7
+
+      - name: Rebuild item data
+        if: github.event.schedule == '41 9 * * 2' || inputs.rebuild_items
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse -b staging https://github.com/ffxiv-teamcraft/ffxiv-teamcraft.git /tmp/tc
+          git -C /tmp/tc sparse-checkout set libs/data/src/lib/json
+          mkdir -p /tmp/cn
+          for f in Stain StainTransient; do
+            curl -fsSL -o /tmp/cn/$f.csv https://raw.githubusercontent.com/thewakingsands/ffxiv-datamining-cn/master/$f.csv
+          done
+          python scripts/build_items.py /tmp/tc/libs/data/src/lib/json /tmp/cn site/data
+
+      - name: Fetch weekly videos (dye guide)
+        if: github.event_name != 'push'
+        continue-on-error: true   # bilibili may rate-limit; the cached data still builds
+        run: python scripts/fetch_bilibili.py data/bilibili
+
+      - name: Fetch sheet and build weeks
+        if: github.event_name != 'push'
+        run: |
+          python scripts/fetch_sheet.py data/sheet
+          python scripts/build_weeks.py data/sheet site/data
+
+      - name: Commit changes
+        if: github.event_name != 'push'
+        run: |
+          git add data site/data
+          if git diff --cached --quiet -- data/sheet data/bilibili site/data/items.json site/data/dyes.json; then
+            echo "Sheet and items unchanged; nothing to commit."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898333+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update fashion report data"
+          git push
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref_name == github.event.repository.default_branch
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

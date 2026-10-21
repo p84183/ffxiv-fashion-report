@@ -1,0 +1,263 @@
+'use strict';
+
+const SLOT_LABEL = {
+  weapon: '武器', head: '頭部', body: '身體', hands: '手部', legs: '腿部', feet: '腳部',
+  ears: '耳飾', neck: '項鍊', wrist: '手鐲', ringR: '右手戒指', ringL: '左手戒指',
+};
+const ACCESSORY = new Set(['ears', 'neck', 'wrist', 'ringR', 'ringL']);
+const BASIS = {
+  sheet: '表格答案',
+  video: '影片攻略',
+  history: '往期同提示',
+  guess: '名稱推測',
+  none: '尚無資料',
+};
+const SRC_KIND = {
+  shop: '商店', craft: '製作', inst: '副本', quest: '任務', drop: '掉落',
+  venture: '雇員探險', mog: '商城', ach: '成就',
+};
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const state = { weeks: null, items: {}, allItems: null, dyes: [], mode: 'pass80' };
+
+async function getJSON(path) {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  return res.json();
+}
+
+/* ---------- acquisition ---------- */
+
+// Lower is easier: gil shops first, then crafting, then everything that needs content or currency.
+function ease(item) {
+  if (!item || !item.src || !item.src.length) return 99;
+  let best = 99;
+  for (const s of item.src) {
+    let v = 50;
+    if (s.t === 'shop') {
+      const gil = (s.cost || []).every((c) => c[0] === '金幣');
+      v = gil ? 1 + Math.min(9, Math.log10(1 + ((s.cost && s.cost[0] && s.cost[0][1]) || 0))) / 10 : 20;
+    } else if (s.t === 'craft') v = 10;
+    else if (s.t === 'quest' || s.t === 'venture') v = 25;
+    else if (s.t === 'inst' || s.t === 'drop') v = 30;
+    else if (s.t === 'ach') v = 40;
+    else if (s.t === 'mog') v = 45;
+    best = Math.min(best, v);
+  }
+  return best;
+}
+
+function srcText(s) {
+  switch (s.t) {
+    case 'shop': {
+      const npc = (s.npc || [])[0];
+      const where = npc ? `${npc[0]}${npc[1] ? `（${npc[1]}${npc[2] != null ? ` X:${npc[2]} Y:${npc[3]}` : ''}）` : ''}` : '';
+      const more = s.npc && s.npc.length > 1 ? ` 等 ${s.npc.length} 處` : '';
+      const cost = (s.cost || []).map((c) => `${c[0]} ×${c[1].toLocaleString()}`).join('、');
+      return `${where}${more}${cost ? `｜${cost}` : ''}`;
+    }
+    case 'craft': return `${s.job} Lv${s.lv}`;
+    case 'inst': case 'quest': case 'drop': case 'ach': return s.name || '';
+    case 'mog': return s.price ? `$${s.price}` : '';
+    default: return '';
+  }
+}
+
+function srcShort(item) {
+  if (!item || !item.src || !item.src.length) return '取得方式不明';
+  const kinds = [...new Set(item.src.map((s) => SRC_KIND[s.t] || s.t))];
+  return kinds.join('・');
+}
+
+function itemChip(id) {
+  const it = state.items[id] || (state.allItems && state.allItems[id]);
+  if (!it) return '';
+  return `<button class="chip" data-item="${id}">${esc(it.n)}<span class="sub">${esc(srcShort(it))}</span></button>`;
+}
+
+function showItem(id) {
+  const it = state.items[id] || (state.allItems && state.allItems[id]);
+  if (!it) return;
+  const src = (it.src || []).map((s) => `<li><span class="kind">${SRC_KIND[s.t] || s.t}</span>${esc(srcText(s))}</li>`).join('');
+  const alt = [it.zh && it.zh !== it.n ? it.zh : '', it.en].filter(Boolean).join('／');
+  const el = $('#detail');
+  el.innerHTML = `<div class="inner"><button class="close">關閉</button>
+    <h2>${esc(it.n)}</h2><div class="alt">${esc(it.s || '')}${alt ? `｜${esc(alt)}` : ''}${it.p ? `｜${(it.p / 10).toFixed(1)} 版` : ''}</div>
+    ${src ? `<ul class="src">${src}</ul>` : '<p class="note">資料庫裡沒有這件的取得方式（可能是活動、特典或已絕版）。</p>'}</div>`;
+  el.hidden = false;
+}
+
+/* ---------- weekly view ---------- */
+
+function slotPoints(slot) { return ACCESSORY.has(slot) ? 6 : 8; }
+
+function bestItems(slot) {
+  return [...slot.items].sort((a, b) => ease(state.items[a]) - ease(state.items[b]));
+}
+
+function plan80(week) {
+  const base = week.slots.some((s) => ACCESSORY.has(s.slot)) ? 70 : 68;
+  const usable = week.slots.filter((s) => s.items.length)
+    .map((s) => ({ s, cost: ease(state.items[bestItems(s)[0]]) }))
+    .sort((a, b) => a.cost - b.cost || slotPoints(b.s.slot) - slotPoints(a.s.slot));
+  const pick = [];
+  let score = base;
+  for (const u of usable) {
+    if (score >= 80) break;
+    pick.push(u.s);
+    score += slotPoints(u.s.slot);
+  }
+  return { base, score, pick };
+}
+
+function dyeFor(week, slot) {
+  return (week.dyes || []).find((d) => d.slot === slot);
+}
+
+function dyeTag(d) {
+  if (!d) return '';
+  const chip = d.item ? `<button class="chip" data-item="${d.item}"><span class="sw" style="background:${esc(d.hex || 'transparent')}"></span>${esc(d.color)}</button>` : `<b>${esc(d.color)}</b>`;
+  return `<div class="dye">染色：${esc(d.shade)}色系 +1｜${chip} +2${d.note ? `<span class="note">（${esc(d.note)}）</span>` : ''}</div>`;
+}
+
+function renderSlot(s, limit, week) {
+  const ids = bestItems(s);
+  const shown = limit ? ids.slice(0, limit) : ids;
+  const rest = ids.length - shown.length;
+  const basis = s.basis === 'history' ? `${BASIS.history}（第 ${s.from} 期）` : BASIS[s.basis];
+  return `<div class="slot">
+    <div class="label">${SLOT_LABEL[s.slot]}<br><span class="pts">+${slotPoints(s.slot)}</span></div>
+    <div class="hint">提示：<b>${esc(s.hint)}</b><span class="badge b-${s.basis}">${esc(basis)}</span>${s.seen && s.seen.length ? `<span class="seen">往期出現：${s.seen.slice(0, 5).join('、')} 期</span>` : ''}</div>
+    <div class="chips">${shown.map(itemChip).join('') || '<span class="note">找不到對應道具</span>'}${rest > 0 ? `<button class="chip more" data-more="${s.slot}">還有 ${rest} 件</button>` : ''}</div>
+    ${week && state.mode === 'full' ? dyeTag(dyeFor(week, s.slot)) : ''}
+    ${s.answer ? `<div class="note">${s.basis === 'video' ? '影片原文' : '表格原文'}：${esc(s.answer)}</div>` : ''}
+  </div>`;
+}
+
+function renderWeek() {
+  const week = state.weeks.weeks.find((w) => String(w.period) === $('#week-select').value) || state.weeks.weeks[0];
+  const latest = week.period === state.weeks.latest;
+  $('#week-head').innerHTML = `<div class="theme">${esc(week.theme)}</div>
+    <div class="meta">第 ${week.period} 期｜國服 ${week.date} 起的一週${latest ? '｜本期' : ''}</div>`;
+
+  if (state.mode === 'pass80') {
+    const p = plan80(week);
+    const ok = p.score >= 80;
+    $('#week-body').innerHTML = `<div class="callout">${ok
+      ? `穿上下面 ${p.pick.length} 個部位的任一件裝備即可：基本分 ${p.base} + ${p.pick.map((s) => slotPoints(s.slot)).join(' + ')} = <b>${p.score} 分</b>，不用染色。已依取得難易度排序，前面的最好拿。`
+      : `目前能對應到道具的部位不夠 80 分（${p.score} 分），請改看滿分搭配或搭配染色。`}</div>`
+      + p.pick.map((s) => renderSlot(s, 4, week)).join('')
+      + (week.easy80 ? `<h3>攻略組的簡易 80 分</h3><div class="card"><pre>${esc(week.easy80)}</pre></div>` : '');
+  } else {
+    const max = (week.slots.some((s) => ACCESSORY.has(s.slot)) ? 70 : 68)
+      + week.slots.reduce((n, s) => n + slotPoints(s.slot), 0);
+    const hasDye = week.dyes && week.dyes.length;
+    const dyeTip = hasDye
+      ? '每個部位的染色答案列在裝備下方，照著染（精準染色 +2、同色系 +1）可以補足分數、保險拿滿分。'
+      : '這期的染色答案還沒公布（攻略影片通常週五出），之後會自動更新；<a href="#" data-tab-link="rules">顏色與染劑對照</a>可以先查要用哪種染劑。';
+    const weapon = dyeFor(week, 'weapon');
+    $('#week-body').innerHTML = `<div class="callout">所有提示部位穿金牌裝備：基本分 + 金牌 = ${Math.min(100, max)} 分${max >= 100 ? '（理論上已滿分）' : `，還差 ${100 - max} 分`}。${dyeTip}</div>`
+      + week.slots.map((s) => renderSlot(s, 0, week)).join('')
+      + (weapon ? `<div class="slot"><div class="label">武器</div><div class="hint">只看染色</div>${dyeTag(weapon)}</div>` : '')
+      + (hasDye ? week.dyes.filter((d) => d.slot !== 'weapon' && !week.slots.some((s) => s.slot === d.slot))
+        .map((d) => `<div class="slot"><div class="label">${SLOT_LABEL[d.slot] || d.slot}</div><div class="hint">只看染色</div>${dyeTag(d)}</div>`).join('') : '');
+  }
+
+  const notes = week.notes ? Object.entries(week.notes).filter(([, v]) => v) : [];
+  $('#week-notes').innerHTML = (notes.length ? `<h3>攻略組整理的取得方式</h3>${notes.map(([k, v]) => `<div class="card"><b>${esc(SLOT_LABEL[k] || k)}</b><pre>${esc(v)}</pre></div>`).join('')}` : '')
+    + (week.video ? `<p class="note">資料來源：<a href="https://www.bilibili.com/video/${esc(week.video)}" target="_blank" rel="noopener">游玩C哩醬第 ${week.period} 期攻略影片</a></p>` : '');
+}
+
+/* ---------- search ---------- */
+
+async function ensureAllItems() {
+  if (!state.allItems) {
+    $('#results').innerHTML = '<p class="empty">載入道具資料中…</p>';
+    state.allItems = await getJSON('data/items.json');
+    const slots = [...new Set(Object.values(state.allItems).map((i) => i.s))].filter(Boolean);
+    $('#slot-filter').innerHTML = '<option value="">全部部位</option>' + slots.map((s) => `<option>${esc(s)}</option>`).join('');
+  }
+}
+
+let searchTimer;
+async function runSearch() {
+  const q = $('#q').value.trim().toLowerCase();
+  if (!q) { $('#results').innerHTML = '<p class="empty">輸入關鍵字開始查詢。</p>'; return; }
+  await ensureAllItems();
+  const slot = $('#slot-filter').value;
+  const needSrc = $('#has-src').checked;
+  const hits = [];
+  for (const [id, it] of Object.entries(state.allItems)) {
+    if (slot && it.s !== slot) continue;
+    if (needSrc && !(it.src && it.src.length)) continue;
+    if ((it.n || '').toLowerCase().includes(q) || (it.zh || '').toLowerCase().includes(q) || (it.en || '').toLowerCase().includes(q)) {
+      hits.push(id);
+      if (hits.length >= 200) break;
+    }
+  }
+  $('#results').innerHTML = hits.length
+    ? hits.map((id) => { const it = state.allItems[id]; return `<button class="row" data-item="${id}"><span>${esc(it.n)}</span><span class="sub">${esc(it.s || '')}｜${esc(srcShort(it))}</span></button>`; }).join('')
+    : '<p class="empty">找不到符合的道具。</p>';
+}
+
+/* ---------- rules & dyes ---------- */
+
+function renderRules() {
+  $('#rules').textContent = state.weeks.rules || '';
+  $('#dyes').innerHTML = state.dyes.map((d) => `<button class="chip" data-item="${d.item}"><span class="sw" style="background:${esc(d.hex)}"></span>${esc(d.n)}</button>`).join('');
+}
+
+/* ---------- wiring ---------- */
+
+function setTab(name) {
+  document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
+  if (name === 'search') $('#q').focus();
+}
+
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('button, a');
+  if (!t) return;
+  if (t.dataset.tab) setTab(t.dataset.tab);
+  else if (t.dataset.tabLink) { e.preventDefault(); setTab(t.dataset.tabLink); }
+  else if (t.dataset.mode) {
+    state.mode = t.dataset.mode;
+    document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', String(b === t)));
+    renderWeek();
+  } else if (t.dataset.more) {
+    const week = state.weeks.weeks.find((w) => String(w.period) === $('#week-select').value);
+    const s = week.slots.find((x) => x.slot === t.dataset.more);
+    t.closest('.slot').outerHTML = renderSlot(s, 0, week);
+  } else if (t.dataset.item) {
+    if (!state.items[t.dataset.item] && !state.allItems) await ensureAllItems().catch(() => {});
+    showItem(t.dataset.item);
+  } else if (t.classList.contains('close')) $('#detail').hidden = true;
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#detail').hidden = true; });
+$('#week-select').addEventListener('change', () => {
+  try { history.replaceState(null, '', `#${$('#week-select').value}`); } catch (_) { /* ignore */ }
+  renderWeek();
+});
+$('#q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 200); });
+$('#slot-filter').addEventListener('change', runSearch);
+$('#has-src').addEventListener('change', runSearch);
+
+(async function init() {
+  try {
+    [state.weeks, state.items, state.dyes] = await Promise.all([
+      getJSON('data/weeks.json'), getJSON('data/week-items.json'), getJSON('data/dyes.json'),
+    ]);
+  } catch (err) {
+    $('#week-body').innerHTML = `<p class="empty">資料載入失敗：${esc(err.message)}</p>`;
+    return;
+  }
+  const sel = $('#week-select');
+  sel.innerHTML = state.weeks.weeks.map((w) => `<option value="${w.period}">第 ${w.period} 期｜${esc(w.theme)}</option>`).join('');
+  const want = location.hash.slice(1);
+  if (want && state.weeks.weeks.some((w) => String(w.period) === want)) sel.value = want;
+  $('#build-info').textContent = `資料更新：${new Date(state.weeks.generated).toLocaleString('zh-TW')}`;
+  renderWeek();
+  renderRules();
+}());
