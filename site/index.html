@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>時尚品鑑搭配查詢</title>
+<meta name="description" content="FF14 時尚品鑑每週滿分 / 80 分搭配，以及各裝備、染劑的取得方式。">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>時尚品鑑搭配查詢</h1>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="week" aria-selected="true">每週搭配</button>
+    <button role="tab" data-tab="search" aria-selected="false">裝備／染劑查詢</button>
+  </nav>
+</header>
+
+<main>
+  <section id="tab-week" class="panel">
+    <div class="week-bar">
+      <label>週次 <select id="week-select"></select></label>
+      <div class="seg" role="radiogroup">
+        <button data-mode="full" aria-pressed="true">滿分搭配</button>
+        <button data-mode="pass80" aria-pressed="false">80 分搭配</button>
+      </div>
+    </div>
+    <div id="week-head"></div>
+    <div id="week-body" class="slots"></div>
+  </section>
+
+  <section id="tab-search" class="panel" hidden>
+    <input id="q" type="search" placeholder="輸入裝備或染劑名稱（繁中、簡中、英文皆可）" autocomplete="off">
+    <div class="filters">
+      <select id="slot-filter"><option value="">全部部位</option></select>
+      <label><input type="checkbox" id="has-src" checked> 只顯示有取得方式的</label>
+    </div>
+    <div id="results"></div>
+  </section>
+
+  <div id="detail" class="sheet" hidden></div>
+</main>
+
+<footer class="foot">
+  搭配資料來自推論文件；裝備與染劑資料來自 <a href="https://github.com/ffxiv-teamcraft/ffxiv-teamcraft">FFXIV Teamcraft</a> 與
+  <a href="https://github.com/thewakingsands/ffxiv-datamining-cn">ffxiv-datamining-cn</a>。
+  <span id="build-info"></span>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

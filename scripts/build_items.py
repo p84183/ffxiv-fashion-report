@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""從 Teamcraft 與國服拆包資料產生裝備、染劑的名稱與取得方式對照表。
+
+用法: python3 scripts/build_items.py <teamcraft json 目錄> <國服 csv 目錄> <輸出目錄>
+- teamcraft 目錄即 ffxiv-teamcraft repo 的 libs/data/src/lib/json（含 tw/、zh/、db/）
+- 國服 csv 目錄需含 thewakingsands/ffxiv-datamining-cn 的 Stain.csv、StainTransient.csv
+輸出 items.json（裝備與染劑道具）與 dyes.json（染色顏色 -> 所需染劑道具）。
+"""
+import csv
+import json
+import os
+import sys
+from collections import defaultdict
+
+SRC, CN, OUT_DIR = sys.argv[1], sys.argv[2], sys.argv[3]
+
+
+def load(name):
+    with open(os.path.join(SRC, name), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def load_loc(base, key):
+    """合併 tw / zh / 基礎檔，回傳 id -> {tw, zh, en}。"""
+    out = defaultdict(dict)
+    for lang in ("tw", "zh"):
+        try:
+            for k, v in load(f"{lang}/{lang}-{key}.json").items():
+                if v.get(lang):
+                    out[k][lang] = v[lang]
+        except FileNotFoundError:
+            pass
+    if base:
+        for k, v in load(base).items():
+            en = v.get("en") if isinstance(v.get("en"), str) else (v.get("name") or {}).get("en")
+            if en:
+                out[k]["en"] = en
+    return out
+
+
+def pick(d):
+    return d.get("tw") or d.get("zh") or d.get("en") or ""
+
+
+items_db = load("db/items-database-pages.json")
+slot_cats = load("equip-slot-categories.json")
+item_slot = load("item-equip-slot-category.json")
+item_patch = load("item-patch.json")
+
+SLOT_ORDER = [
+    ("MainHand", "主手"), ("OffHand", "副手"), ("Head", "頭部"), ("Body", "身體"),
+    ("Gloves", "手部"), ("Legs", "腿部"), ("Feet", "腳部"), ("Ears", "耳飾"),
+    ("Neck", "項鍊"), ("Wrists", "手鐲"), ("FingerL", "戒指"), ("FingerR", "戒指"),
+]
+
+
+def slot_name(cat):
+    c = slot_cats.get(str(cat))
+    if not c:
+        return None
+    for key, label in SLOT_ORDER:
+        if c.get(key) == 1:
+            return label
+    return None
+
+
+def item_name(iid):
+    n = (items_db.get(str(iid)) or {}).get("name") or {}
+    return n
+
+
+# ---- 選出要輸出的物品：可裝備的外觀類 + 染劑 ----
+targets = {}
+for iid, it in items_db.items():
+    n = it.get("name") or {}
+    if not (n.get("zh") or n.get("tw") or n.get("en")):
+        continue
+    if it.get("equipable"):
+        s = slot_name(item_slot.get(iid) or it.get("equipSlotCategory"))
+        if s:
+            targets[iid] = {"slot": s}
+    elif (n.get("zh") or "").endswith("染剂") or (n.get("en") or "").endswith(" Dye"):
+        targets[iid] = {"slot": "染劑"}
+
+# ---- 其他名稱表 ----
+npcs = load("db/npcs-database-pages.json")
+places = load_loc("places.json", "places")
+instances = load_loc("instances.json", "instances")
+quests = load_loc(None, "quests")
+for k, v in load("quests.json").items():
+    en = (v.get("name") or {}).get("en")
+    if en:
+        quests[k]["en"] = en
+mobs = load_loc("mobs.json", "mobs")
+achievements = load_loc("achievements.json", "achievements")
+jobs = load_loc(None, "job-name")
+shop_names = load_loc(None, "shops")
+
+
+def npc_info(nid):
+    n = npcs.get(str(nid))
+    if not n:
+        return None
+    name = n.get("tw") or n.get("zh") or n.get("en")
+    if not name:
+        return None
+    pos = n.get("position")
+    if pos:
+        return [name, pick(places.get(str(pos["zoneid"]), {})), round(pos["x"], 1), round(pos["y"], 1)]
+    return [name]
+
+
+sources = defaultdict(list)
+
+
+def add(iid, src):
+    iid = str(iid)
+    if iid in targets and src not in sources[iid]:
+        sources[iid].append(src)
+
+
+# 製作
+for iid, recipes in load("recipes-per-item.json").items():
+    for r in recipes:
+        add(iid, {"t": "craft", "job": pick(jobs.get(str(r["job"]), {})), "lv": r["lvl"]})
+
+# 商店（金幣商店 / 兌換商店 / 軍票）
+for shop in load("shops.json"):
+    npc_list, seen = [], set()
+    for n in shop["npcs"]:
+        info = npc_info(n)
+        if info and (info[0], info[1] if len(info) > 1 else "") not in seen:
+            seen.add((info[0], info[1] if len(info) > 1 else ""))
+            npc_list.append(info)
+    npc_list = [x for x in npc_list if len(x) > 1][:3] or npc_list[:1]
+    for tr in shop["trades"]:
+        cost = [["金幣" if c["id"] == 1 else pick(item_name(c["id"])) or str(c["id"]), c["amount"]]
+                for c in tr["currencies"]]
+        if shop["type"] == "GCShop":
+            cost = [["軍票", c["amount"]] for c in tr["currencies"]]
+        for got in tr["items"]:
+            add(got["id"], {"t": "shop", "npc": npc_list, "cost": cost})
+
+# 副本
+for iid, ids in load("instance-sources.json").items():
+    for i in ids:
+        add(iid, {"t": "inst", "name": pick(instances.get(str(i), {}))})
+
+# 任務
+for iid, ids in load("quest-sources.json").items():
+    for q in ids:
+        add(iid, {"t": "quest", "name": pick(quests.get(str(q), {}))})
+
+# 怪物掉落
+for iid, ids in load("drop-sources.json").items():
+    for m in ids[:5]:
+        add(iid, {"t": "drop", "name": pick(mobs.get(str(m), {}))})
+
+# 雇員探險
+for iid in load("venture-sources.json"):
+    add(iid, {"t": "venture"})
+
+# 商城
+for iid, v in load("mogstation-sources.json").items():
+    add(iid, {"t": "mog", "price": v.get("price")})
+
+# 成就獎勵
+for aid, a in load("achievements.json").items():
+    if a.get("itemReward"):
+        add(a["itemReward"], {"t": "ach", "name": pick(achievements.get(aid, {}))})
+
+# ---- 染色顏色（Stain）-> 所需染劑道具 ----
+def read_csv(name):
+    with open(os.path.join(CN, name), encoding="utf-8-sig") as f:
+        return list(csv.reader(f))[3:]
+
+
+transient = {r[0]: r[1] for r in read_csv("StainTransient.csv")}
+dyes = []
+for r in read_csv("Stain.csv"):
+    sid, color, shade, sub, dye_item, name = r[0], int(r[1]), int(r[2]), int(r[3]), r[4], r[7]
+    if sid == "0" or not name:
+        continue
+    old = (items_db.get(transient.get(sid, "")) or {}).get("name") or {}
+    tw = (old.get("tw") or "").removesuffix("染劑") or name
+    if dye_item != "0":
+        targets.setdefault(dye_item, {"slot": "染劑"})
+    dyes.append({"id": int(sid), "n": tw, "zh": name, "hex": f"#{color:06x}",
+                 "shade": shade, "o": sub, "item": int(dye_item)})
+
+# ---- 輸出 ----
+out = {}
+for iid, t in targets.items():
+    n = items_db[iid]["name"]
+    entry = {"n": n.get("tw") or n.get("zh") or n.get("en"), "s": t["slot"]}
+    if n.get("zh") and n.get("zh") != entry["n"]:
+        entry["zh"] = n["zh"]
+    if n.get("en"):
+        entry["en"] = n["en"]
+    if item_patch.get(iid):
+        entry["p"] = item_patch[iid]
+    if sources.get(iid):
+        entry["src"] = sources[iid]
+    out[iid] = entry
+
+os.makedirs(OUT_DIR, exist_ok=True)
+for name, data in (("items.json", out), ("dyes.json", dyes)):
+    with open(os.path.join(OUT_DIR, name), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+
+with_src = sum(1 for v in out.values() if "src" in v)
+print(f"items: {len(out)}, with sources: {with_src}, dyes: {len(dyes)}", file=sys.stderr)
