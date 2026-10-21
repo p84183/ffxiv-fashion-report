@@ -52,10 +52,17 @@ jobs:
           python scripts/fetch_sheet.py data/sheet
           python scripts/build_weeks.py data/sheet site/data
 
+      - name: Notify Discord
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: python scripts/notify_discord.py site/data data/discord-state.json
+
       - name: Commit changes
         run: |
           git add data site/data
-          if git diff --cached --quiet -- data/sheet data/bilibili site/data/items.json site/data/dyes.json; then
+          if git diff --cached --quiet -- data/sheet data/bilibili data/discord-state.json site/data/items.json site/data/dyes.json; then
             echo "Sheet and items unchanged; nothing to commit."
             exit 0
           fi

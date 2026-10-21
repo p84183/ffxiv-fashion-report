@@ -1,0 +1,119 @@
+"""Post the latest week's combos to a Discord webhook when something new comes in.
+
+Usage: DISCORD_WEBHOOK_URL=... [SITE_URL=...] python scripts/notify_discord.py <data_dir> <state.json>
+
+Sends once when a new week's hints appear (Tuesday) and once more when that
+week's dye answers arrive (Friday). <state.json> remembers what was sent.
+Does nothing when DISCORD_WEBHOOK_URL is unset.
+"""
+import json
+import math
+import os
+import sys
+import urllib.request
+
+SLOT_LABEL = {
+    'weapon': '武器', 'head': '頭部', 'body': '身體', 'hands': '手部', 'legs': '腿部', 'feet': '腳部',
+    'ears': '耳飾', 'neck': '項鍊', 'wrist': '手鐲', 'ringR': '右手戒指', 'ringL': '左手戒指',
+}
+ACCESSORY = {'ears', 'neck', 'wrist', 'ringR', 'ringL'}
+SRC_KIND = {'shop': '商店', 'craft': '製作', 'inst': '副本', 'quest': '任務', 'drop': '掉落',
+            'venture': '雇員探險', 'mog': '商城', 'ach': '成就'}
+
+
+def ease(item):
+    """Same ranking as site/app.js: gil shops, crafting, then everything harder."""
+    best = 99
+    for s in (item or {}).get('src', []):
+        if s['t'] == 'shop':
+            cost = s.get('cost') or []
+            gil = all(c[0] == '金幣' for c in cost)
+            v = 1 + min(9, math.log10(1 + (cost[0][1] if cost else 0))) / 10 if gil else 20
+        else:
+            v = {'craft': 10, 'quest': 25, 'venture': 25, 'inst': 30, 'drop': 30, 'ach': 40, 'mog': 45}.get(s['t'], 50)
+        best = min(best, v)
+    return best
+
+
+def how(item):
+    for s in sorted(item.get('src', []), key=lambda s: ease({'src': [s]})):
+        if s['t'] == 'shop':
+            npc = (s.get('npc') or [[]])[0]
+            cost = '、'.join(f'{c[0]}×{c[1]:,}' for c in s.get('cost') or [])
+            where = f'{npc[0]}（{npc[1]}）' if len(npc) > 1 else (npc[0] if npc else '')
+            return f'商店 {where} {cost}'.strip()
+        if s['t'] == 'craft':
+            return f'製作 {s["job"]} Lv{s["lv"]}'
+        return f'{SRC_KIND.get(s["t"], s["t"])} {s.get("name", "")}'.strip()
+    return '取得方式不明'
+
+
+def main():
+    url = os.environ.get('DISCORD_WEBHOOK_URL')
+    if not url:
+        print('DISCORD_WEBHOOK_URL not set; skipping')
+        return
+    data_dir, state_path = sys.argv[1:3]
+    weeks = json.load(open(f'{data_dir}/weeks.json', encoding='utf-8'))
+    items = json.load(open(f'{data_dir}/week-items.json', encoding='utf-8'))
+    site = os.environ.get('SITE_URL', '').rstrip('/')
+    state = json.load(open(state_path, encoding='utf-8')) if os.path.exists(state_path) else {}
+
+    week = weeks['weeks'][0]
+    has_dyes = bool(week.get('dyes'))
+    if state.get('period') == week['period'] and (state.get('dyes') or not has_dyes):
+        print(f'week {week["period"]} already sent')
+        return
+
+    def best(slot):
+        ids = sorted(slot['items'], key=lambda i: ease(items.get(str(i))))
+        return items.get(str(ids[0])) if ids else None
+
+    base = 70 if any(s['slot'] in ACCESSORY for s in week['slots']) else 68
+    usable = sorted((s for s in week['slots'] if s['items']), key=lambda s: ease(best(s)))
+    pick, score = [], base
+    for s in usable:
+        if score >= 80:
+            break
+        pick.append(s)
+        score += 6 if s['slot'] in ACCESSORY else 8
+
+    lines80 = [f'**{SLOT_LABEL[s["slot"]]}**（{s["hint"]}）：{best(s)["n"]} — {how(best(s))}' for s in pick]
+    fields = [{'name': f'80 分搭配（{base} + 金牌 = {score} 分）', 'value': '\n'.join(lines80) or '尚無資料'}]
+
+    full = []
+    for s in week['slots']:
+        names = [items[str(i)]['n'] for i in s['items'][:4] if str(i) in items]
+        more = f' 等 {len(s["items"])} 件' if len(s['items']) > 4 else ''
+        full.append(f'**{SLOT_LABEL[s["slot"]]}**（{s["hint"]}）：{"、".join(names) or "尚無資料"}{more}')
+    fields.append({'name': '滿分搭配：各部位金牌裝備', 'value': '\n'.join(full)[:1024]})
+
+    if week.get('easy80'):
+        fields.append({'name': '攻略組的簡易 80 分', 'value': week['easy80'][:1024]})
+    if has_dyes:
+        dyes = [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}**：{d["shade"]}系 +1／{d["color"]} +2' for d in week['dyes']]
+        fields.append({'name': '染色答案', 'value': '\n'.join(dyes)[:1024]})
+    else:
+        fields.append({'name': '染色答案', 'value': '尚未公布（通常週五出），出來後會再通知一次'})
+
+    link = f'{site}/#{week["period"]}' if site else None
+    payload = {
+        'username': '時尚品鑑',
+        'embeds': [{
+            'title': f'第 {week["period"]} 期｜{week["theme"]}' + ('（染色答案更新）' if state.get('period') == week['period'] else ''),
+            **({'url': link} if link else {}),
+            'description': f'國服 {week["date"]} 起的一週',
+            'color': 0x8A5A1E,
+            'fields': fields,
+        }],
+    }
+    req = urllib.request.Request(url, data=json.dumps(payload).encode('utf-8'),
+                                 headers={'Content-Type': 'application/json', 'User-Agent': 'ffxiv-fashion-report'})
+    urllib.request.urlopen(req, timeout=30).read()
+    with open(state_path, 'w', encoding='utf-8') as f:
+        json.dump({'period': week['period'], 'dyes': has_dyes}, f)
+    print(f'sent week {week["period"]} (dyes: {has_dyes})')
+
+
+if __name__ == '__main__':
+    main()
