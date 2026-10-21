@@ -1,7 +1,8 @@
-name: Update data and deploy
+name: Update data
 
+# Cloudflare Pages deploys site/ from this branch on every push, so this workflow
+# only refreshes the data and commits it.
 on:
-  push:
   workflow_dispatch:
     inputs:
       rebuild_items:
@@ -14,11 +15,9 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: update-data
   cancel-in-progress: false
 
 jobs:
@@ -45,18 +44,15 @@ jobs:
           python scripts/build_items.py /tmp/tc/libs/data/src/lib/json /tmp/cn site/data
 
       - name: Fetch weekly videos (dye guide)
-        if: github.event_name != 'push'
         continue-on-error: true   # bilibili may rate-limit; the cached data still builds
         run: python scripts/fetch_bilibili.py data/bilibili
 
       - name: Fetch sheet and build weeks
-        if: github.event_name != 'push'
         run: |
           python scripts/fetch_sheet.py data/sheet
           python scripts/build_weeks.py data/sheet site/data
 
       - name: Commit changes
-        if: github.event_name != 'push'
         run: |
           git add data site/data
           if git diff --cached --quiet -- data/sheet data/bilibili site/data/items.json site/data/dyes.json; then
@@ -67,19 +63,3 @@ jobs:
           git config user.email '41898333+github-actions[bot]@users.noreply.github.com'
           git commit -m "Update fashion report data"
           git push
-
-      - uses: actions/upload-pages-artifact@v3
-        if: github.ref_name == github.event.repository.default_branch
-        with:
-          path: site
-
-  deploy:
-    needs: build
-    if: github.ref_name == github.event.repository.default_branch
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
