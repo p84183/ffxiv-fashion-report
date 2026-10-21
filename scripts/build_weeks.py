@@ -13,7 +13,9 @@ mark). Answer names are free text in Simplified Chinese ("隆卡XX战甲/铠甲/
 database to get item IDs.
 """
 import datetime
+import html
 import json
+import os
 import re
 import sys
 
@@ -122,6 +124,61 @@ def infer_from_hint(hint, names):
     return find(names, re.escape(hint), anchored=False)
 
 
+# ---- bilibili weekly videos (游玩C哩酱): per-slot answers and the dye guide ----
+
+VIDEO_SLOTS = [  # label keyword in the video text -> slot key; order matters
+    ('武器', 'weapon'), ('头', 'head'), ('身体', 'body'), ('手部', 'hands'), ('腿', 'legs'),
+    ('脚', 'feet'), ('耳', 'ears'), ('颈', 'neck'), ('项', 'neck'), ('腕', 'wrist'),
+    ('手镯', 'wrist'), ('右', 'ringR'), ('左', 'ringL'), ('戒指', 'ringR'),
+]
+DESC_BLOCK = re.compile(r'【([^】]+)】\s*提示内容[:：]\s*([^\n]*)\n(.*?)(?=\n\s*\n|\n【|\n-\s*(?:\n|$)|$)', re.S)
+DYE_LINE = re.compile(r'^\s*([^：:\s]{1,6})[：:]\s*([^-－—\s]+)\s*[-－—]\s*([^（(\s]+)\s*(?:[（(](.*)[）)])?\s*$')
+
+
+def video_slot(label):
+    for kw, key in VIDEO_SLOTS:
+        if kw in label:
+            return key
+    return None
+
+
+def parse_desc(desc):
+    """{slot: {'hint', 'names': [...], 'lines': [...]}} from a video description."""
+    out = {}
+    for label, hint, body in DESC_BLOCK.findall(desc or ''):
+        key = video_slot(label)
+        if not key:
+            continue
+        lines = [ln.strip() for ln in body.splitlines() if ln.strip() and not ln.strip().startswith('——')]
+        names = [re.split(r'[（(]', ln, maxsplit=1)[0].strip() for ln in lines]
+        hint = re.split(r'[（(]', hint, maxsplit=1)[0].strip()
+        out[key] = {'hint': hint, 'names': [n for n in names if n], 'lines': lines}
+    return out
+
+
+def parse_dye(comment, dyes_by_zh):
+    if not comment:
+        return [], ''
+    comment = html.unescape(comment)
+    dyes = []
+    for ln in comment.splitlines():
+        m = DYE_LINE.match(ln)
+        if not m:
+            continue
+        label, shade, color, note = m.groups()
+        key = video_slot(label)
+        if not key:
+            continue
+        d = dyes_by_zh.get(color) or {}
+        dyes.append({'slot': key, 'shade': shade, 'color': color, 'hex': d.get('hex'),
+                     'item': d.get('item'), 'stain': d.get('id'), 'note': note or ''})
+    easy = ''
+    m = re.search(r'简易\s*80\s*分\s*\n(.*?)(?:\n-|$)', comment, re.S)
+    if m:
+        easy = m.group(1).strip()
+    return dyes, easy
+
+
 def period_date(period):
     return (FIRST_CN_DATE + datetime.timedelta(weeks=period - FIRST_CN_PERIOD)).isoformat()
 
@@ -164,6 +221,38 @@ def main():
 
     weeks.sort(key=lambda w: -w['period'])
 
+    # Fill gaps from the weekly video: slots the sheet left empty or never listed,
+    # plus each week's acquisition notes and dye guide.
+    videos_path = f'{os.path.dirname(sheet_dir.rstrip("/"))}/bilibili/videos.json'
+    videos = json.load(open(videos_path, encoding='utf-8')) if os.path.exists(videos_path) else {}
+    dyes_by_zh = {d['zh']: d for d in json.load(open(f'{data_dir}/dyes.json', encoding='utf-8')) if d.get('zh')}
+    db_slot_of = {k: d for _, k, d in SLOTS}
+    for w in weeks:
+        v = videos.get(str(w['period']))
+        if not v:
+            continue
+        w['video'] = v['bvid']
+        parsed = parse_desc(v.get('desc'))
+        for key, blk in parsed.items():
+            if key not in db_slot_of:
+                continue
+            slot = next((x for x in w['slots'] if x['slot'] == key), None)
+            if slot is None:
+                slot = {'slot': key, 'hint': blk['hint'], 'answer': '', 'items': []}
+                w['slots'].append(slot)
+            if not slot['items'] and blk['names']:
+                ids = []
+                for n in blk['names']:
+                    ids += match_answer(n.replace(' ', ''), by_slot.get(db_slot_of[key], []))
+                if ids:
+                    slot['items'] = list(dict.fromkeys(ids))
+                    slot['answer'] = ' '.join(blk['names'])
+                    slot['video'] = True
+        order = [k for _, k, _ in SLOTS]
+        w['slots'].sort(key=lambda x: order.index(x['slot']))
+        w['notes'] = {key: '\n'.join(blk['lines']) for key, blk in parsed.items() if blk['lines']}
+        w['dyes'], w['easy80'] = parse_dye(v.get('dye'), dyes_by_zh)
+
     # The sheet only answers a hint once players have tested it. For any slot still
     # unanswered, borrow the answer from the most recent week with the same hint in
     # the same slot, then fall back to a name search on the hint itself.
@@ -178,7 +267,7 @@ def main():
                     and any(o['slot'] == s['slot'] and o['hint'] == s['hint'] for o in p['slots'])]
             s['seen'] = [p['period'] for p in past][:10]
             if s['items']:
-                s['basis'] = 'sheet'
+                s['basis'] = 'video' if s.pop('video', False) else 'sheet'
                 continue
             prev = seen.get((s['slot'], s['hint']))
             if prev and prev[0] != w['period']:
@@ -196,8 +285,10 @@ def main():
             label = text(cur.get(str(r - 3), {}).get('1'))
             notes[label] = text(row.get('2'))
     rules = text(cur.get('19', {}).get('9'))
-    if weeks and weeks[0]['period'] == latest:
-        weeks[0]['notes'] = notes
+    label_slot = {'身体防具': 'body', '头部防具': 'head', '手部防具': 'hands', '腿部防具': 'legs',
+                  '脚部防具': 'feet', '耳坠防具': 'ears'}
+    if weeks and weeks[0]['period'] == latest and not weeks[0].get('notes'):
+        weeks[0]['notes'] = {label_slot.get(k, k): v for k, v in notes.items() if v}
 
     # The sheet is in Simplified Chinese; the site shows Traditional.
     for w in weeks:
@@ -205,7 +296,11 @@ def main():
         for s in w['slots']:
             s['hint'], s['answer'] = TO_TW(s['hint']), TO_TW(s['answer'])
         if 'notes' in w:
-            w['notes'] = {TO_TW(k): TO_TW(v) for k, v in w['notes'].items()}
+            w['notes'] = {k: TO_TW(v) for k, v in w['notes'].items()}
+        for d in w.get('dyes', []):
+            d['shade'], d['color'], d['note'] = TO_TW(d['shade']), TO_TW(d['color']), TO_TW(d['note'])
+        if w.get('easy80'):
+            w['easy80'] = TO_TW(w['easy80'])
     rules = TO_TW(rules)
 
     used = sorted({i for w in weeks for s in w['slots'] for i in s['items']})

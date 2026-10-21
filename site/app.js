@@ -1,12 +1,13 @@
 'use strict';
 
 const SLOT_LABEL = {
-  head: '頭部', body: '身體', hands: '手部', legs: '腿部', feet: '腳部',
+  weapon: '武器', head: '頭部', body: '身體', hands: '手部', legs: '腿部', feet: '腳部',
   ears: '耳飾', neck: '項鍊', wrist: '手鐲', ringR: '右手戒指', ringL: '左手戒指',
 };
 const ACCESSORY = new Set(['ears', 'neck', 'wrist', 'ringR', 'ringL']);
 const BASIS = {
   sheet: '表格答案',
+  video: '影片攻略',
   history: '往期同提示',
   guess: '名稱推測',
   none: '尚無資料',
@@ -111,7 +112,17 @@ function plan80(week) {
   return { base, score, pick };
 }
 
-function renderSlot(s, limit) {
+function dyeFor(week, slot) {
+  return (week.dyes || []).find((d) => d.slot === slot);
+}
+
+function dyeTag(d) {
+  if (!d) return '';
+  const chip = d.item ? `<button class="chip" data-item="${d.item}"><span class="sw" style="background:${esc(d.hex || 'transparent')}"></span>${esc(d.color)}</button>` : `<b>${esc(d.color)}</b>`;
+  return `<div class="dye">染色：${esc(d.shade)}色系 +1｜${chip} +2${d.note ? `<span class="note">（${esc(d.note)}）</span>` : ''}</div>`;
+}
+
+function renderSlot(s, limit, week) {
   const ids = bestItems(s);
   const shown = limit ? ids.slice(0, limit) : ids;
   const rest = ids.length - shown.length;
@@ -120,7 +131,8 @@ function renderSlot(s, limit) {
     <div class="label">${SLOT_LABEL[s.slot]}<br><span class="pts">+${slotPoints(s.slot)}</span></div>
     <div class="hint">提示：<b>${esc(s.hint)}</b><span class="badge b-${s.basis}">${esc(basis)}</span>${s.seen && s.seen.length ? `<span class="seen">往期出現：${s.seen.slice(0, 5).join('、')} 期</span>` : ''}</div>
     <div class="chips">${shown.map(itemChip).join('') || '<span class="note">找不到對應道具</span>'}${rest > 0 ? `<button class="chip more" data-more="${s.slot}">還有 ${rest} 件</button>` : ''}</div>
-    ${s.answer ? `<div class="note">表格原文：${esc(s.answer)}</div>` : ''}
+    ${week && state.mode === 'full' ? dyeTag(dyeFor(week, s.slot)) : ''}
+    ${s.answer ? `<div class="note">${s.basis === 'video' ? '影片原文' : '表格原文'}：${esc(s.answer)}</div>` : ''}
   </div>`;
 }
 
@@ -136,19 +148,26 @@ function renderWeek() {
     $('#week-body').innerHTML = `<div class="callout">${ok
       ? `穿上下面 ${p.pick.length} 個部位的任一件裝備即可：基本分 ${p.base} + ${p.pick.map((s) => slotPoints(s.slot)).join(' + ')} = <b>${p.score} 分</b>，不用染色。已依取得難易度排序，前面的最好拿。`
       : `目前能對應到道具的部位不夠 80 分（${p.score} 分），請改看滿分搭配或搭配染色。`}</div>`
-      + p.pick.map((s) => renderSlot(s, 4)).join('');
+      + p.pick.map((s) => renderSlot(s, 4, week)).join('')
+      + (week.easy80 ? `<h3>攻略組的簡易 80 分</h3><div class="card"><pre>${esc(week.easy80)}</pre></div>` : '');
   } else {
     const max = (week.slots.some((s) => ACCESSORY.has(s.slot)) ? 70 : 68)
       + week.slots.reduce((n, s) => n + slotPoints(s.slot), 0);
-    const dyeTip = '推論文件沒有逐週的染色答案，染色提示請以遊戲內公布為準，<a href="#" data-tab-link="rules">顏色與染劑對照</a>可以查要用哪種染劑。';
-    $('#week-body').innerHTML = `<div class="callout">${max >= 100
-      ? `所有提示部位都穿上金牌裝備就是 <b>100 分</b>，不用染色。`
-      : `所有提示部位都穿上金牌裝備 = ${max} 分，還差 ${100 - max} 分要靠染色（精準染色 +2、同色系 +1）。${dyeTip}`}</div>`
-      + week.slots.map((s) => renderSlot(s, 0)).join('');
+    const hasDye = week.dyes && week.dyes.length;
+    const dyeTip = hasDye
+      ? '每個部位的染色答案列在裝備下方，照著染（精準染色 +2、同色系 +1）可以補足分數、保險拿滿分。'
+      : '這期的染色答案還沒公布（攻略影片通常週五出），之後會自動更新；<a href="#" data-tab-link="rules">顏色與染劑對照</a>可以先查要用哪種染劑。';
+    const weapon = dyeFor(week, 'weapon');
+    $('#week-body').innerHTML = `<div class="callout">所有提示部位穿金牌裝備：基本分 + 金牌 = ${Math.min(100, max)} 分${max >= 100 ? '（理論上已滿分）' : `，還差 ${100 - max} 分`}。${dyeTip}</div>`
+      + week.slots.map((s) => renderSlot(s, 0, week)).join('')
+      + (weapon ? `<div class="slot"><div class="label">武器</div><div class="hint">只看染色</div>${dyeTag(weapon)}</div>` : '')
+      + (hasDye ? week.dyes.filter((d) => d.slot !== 'weapon' && !week.slots.some((s) => s.slot === d.slot))
+        .map((d) => `<div class="slot"><div class="label">${SLOT_LABEL[d.slot] || d.slot}</div><div class="hint">只看染色</div>${dyeTag(d)}</div>`).join('') : '');
   }
 
-  const notes = latest && week.notes ? Object.entries(week.notes).filter(([, v]) => v) : [];
-  $('#week-notes').innerHTML = notes.length ? `<h3>表格的本期取得說明</h3>${notes.map(([k, v]) => `<div class="card"><b>${esc(k)}</b><pre>${esc(v)}</pre></div>`).join('')}` : '';
+  const notes = week.notes ? Object.entries(week.notes).filter(([, v]) => v) : [];
+  $('#week-notes').innerHTML = (notes.length ? `<h3>攻略組整理的取得方式</h3>${notes.map(([k, v]) => `<div class="card"><b>${esc(SLOT_LABEL[k] || k)}</b><pre>${esc(v)}</pre></div>`).join('')}` : '')
+    + (week.video ? `<p class="note">資料來源：<a href="https://www.bilibili.com/video/${esc(week.video)}" target="_blank" rel="noopener">游玩C哩醬第 ${week.period} 期攻略影片</a></p>` : '');
 }
 
 /* ---------- search ---------- */
@@ -210,7 +229,7 @@ document.addEventListener('click', async (e) => {
   } else if (t.dataset.more) {
     const week = state.weeks.weeks.find((w) => String(w.period) === $('#week-select').value);
     const s = week.slots.find((x) => x.slot === t.dataset.more);
-    t.closest('.slot').outerHTML = renderSlot(s, 0);
+    t.closest('.slot').outerHTML = renderSlot(s, 0, week);
   } else if (t.dataset.item) {
     if (!state.items[t.dataset.item] && !state.allItems) await ensureAllItems().catch(() => {});
     showItem(t.dataset.item);
