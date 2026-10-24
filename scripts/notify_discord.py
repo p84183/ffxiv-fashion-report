@@ -78,8 +78,23 @@ def main():
         pick.append(s)
         score += 6 if s['slot'] in ACCESSORY else 8
 
+    fields = []
+    if has_dyes:
+        # Easiest 80: one gold piece plus exact dyes (+2 each), as on the site.
+        pts = lambda s: 6 if s['slot'] in ACCESSORY else 8
+        dyes = sorted(week['dyes'], key=lambda d: ease(items.get(str(d['item']))))
+        gear = usable[0] if usable else None
+        if gear:
+            need = max(0, math.ceil((80 - base - pts(gear)) / 2))
+            chosen = ([d for d in dyes if d['slot'] != gear['slot']] + [d for d in dyes if d['slot'] == gear['slot']])[:need]
+            if len(chosen) == need:
+                lines = [f'**{SLOT_LABEL[gear["slot"]]}**（{gear["hint"]}）穿 {best(gear)["n"]} — {how(best(gear))}']
+                lines += [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}** 任意可染色裝備染 {d["color"]}（{d["note"] or "通用染劑"}）' for d in chosen]
+                fields.append({'name': f'最簡單 80 分：1 件裝備 + {need} 個染色（{base} + {pts(gear)} + {2 * need} = {base + pts(gear) + 2 * need} 分）',
+                               'value': '\n'.join(lines)[:1024]})
+
     lines80 = [f'**{SLOT_LABEL[s["slot"]]}**（{s["hint"]}）：{best(s)["n"]} — {how(best(s))}' for s in pick]
-    fields = [{'name': f'80 分搭配（{base} + 金牌 = {score} 分）', 'value': '\n'.join(lines80) or '尚無資料'}]
+    fields.append({'name': f'不染色 80 分：2 件金牌（{base} + 金牌 = {score} 分）', 'value': '\n'.join(lines80) or '尚無資料'})
 
     full = []
     for s in week['slots']:

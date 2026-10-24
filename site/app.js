@@ -112,6 +112,44 @@ function plan80(week) {
   return { base, score, pick };
 }
 
+// 1 gold piece + exact dyes (+2 each), or dyes alone: what most players can do in
+// a minute with gil-shop dyes. Needs the week's dye answers.
+function planDye(week) {
+  if (!week.dyes || !week.dyes.length) return null;
+  const base = week.slots.some((s) => ACCESSORY.has(s.slot)) ? 70 : 68;
+  const dyes = [...week.dyes].sort((a, b) => ease(state.items[a.item]) - ease(state.items[b.item]));
+  const gear = week.slots.filter((s) => s.items.length)
+    .sort((a, b) => ease(state.items[bestItems(a)[0]]) - ease(state.items[bestItems(b)[0]]))[0];
+  const plans = [];
+  if (gear) {
+    const need = Math.max(0, Math.ceil((80 - base - slotPoints(gear.slot)) / 2));
+    // Dye other slots first; the gold piece may not be dyeable.
+    const pickDyes = [...dyes.filter((d) => d.slot !== gear.slot), ...dyes.filter((d) => d.slot === gear.slot)].slice(0, need);
+    if (pickDyes.length === need) plans.push({ base, gear, dyes: pickDyes, score: base + slotPoints(gear.slot) + 2 * need });
+  }
+  const needOnly = Math.ceil((80 - base) / 2);
+  if (dyes.length >= needOnly) plans.push({ base, gear: null, dyes: dyes.slice(0, needOnly), score: base + 2 * needOnly });
+  return plans;
+}
+
+function dyeLine(d) {
+  const it = state.items[d.item];
+  return `<div class="dye"><b>${SLOT_LABEL[d.slot] || d.slot}</b> 任意可染色裝備，染
+    <button class="chip" data-item="${d.item}"><span class="sw" style="background:${esc(d.hex || 'transparent')}"></span>${esc(d.color)}</button>
+    <span class="note">${it ? esc(it.n) : ''}${d.note ? `（${esc(d.note)}）` : ''}</span></div>`;
+}
+
+function renderDyePlan(p) {
+  const head = p.gear
+    ? `1 件金牌裝備 + ${p.dyes.length} 個精準染色：${p.base} + ${slotPoints(p.gear.slot)} + ${p.dyes.map(() => 2).join(' + ')} = <b>${p.score} 分</b>`
+    : `不用找裝備，只染 ${p.dyes.length} 個部位：${p.base} + ${p.dyes.map(() => 2).join(' + ')} = <b>${p.score} 分</b>`;
+  const gear = p.gear ? (() => {
+    const id = bestItems(p.gear)[0];
+    return `<div class="dye"><b>${SLOT_LABEL[p.gear.slot]}</b>（提示：${esc(p.gear.hint)}）穿 ${itemChip(id)}</div>`;
+  })() : '';
+  return `<div class="card plan"><div class="plan-head">${head}</div>${gear}${p.dyes.map(dyeLine).join('')}</div>`;
+}
+
 function dyeFor(week, slot) {
   return (week.dyes || []).find((d) => d.slot === slot);
 }
@@ -145,11 +183,16 @@ function renderWeek() {
   if (state.mode === 'pass80') {
     const p = plan80(week);
     const ok = p.score >= 80;
-    $('#week-body').innerHTML = `<div class="callout">${ok
-      ? `穿上下面 ${p.pick.length} 個部位的任一件裝備即可：基本分 ${p.base} + ${p.pick.map((s) => slotPoints(s.slot)).join(' + ')} = <b>${p.score} 分</b>，不用染色。已依取得難易度排序，前面的最好拿。`
-      : `目前能對應到道具的部位不夠 80 分（${p.score} 分），請改看滿分搭配或搭配染色。`}</div>`
-      + p.pick.map((s) => renderSlot(s, 4, week)).join('')
-      + (week.easy80 ? `<h3>攻略組的簡易 80 分</h3><div class="card"><pre>${esc(week.easy80)}</pre></div>` : '');
+    const dyePlans = planDye(week);
+    const easy = dyePlans && dyePlans.length
+      ? `<h3>最簡單：裝備 + 染色</h3><p class="note">染劑都能直接買到，下面依取得難易度挑好了；「任意可染色裝備」指該部位穿任何能染色的裝備即可。</p>${dyePlans.map(renderDyePlan).join('')}`
+      : `<div class="callout">這期的染色答案還沒公布（攻略影片通常週五出），公布後這裡會出現「1 件裝備 + 染色」的簡易 80 分方案。</div>`;
+    $('#week-body').innerHTML = easy
+      + (week.easy80 ? `<h3>攻略組的簡易 80 分</h3><div class="card"><pre>${esc(week.easy80)}</pre></div>` : '')
+      + `<h3>不染色：2 件金牌裝備</h3><div class="callout">${ok
+      ? `穿上下面 ${p.pick.length} 個部位的任一件裝備即可：基本分 ${p.base} + ${p.pick.map((s) => slotPoints(s.slot)).join(' + ')} = <b>${p.score} 分</b>。已依取得難易度排序，前面的最好拿。`
+      : `目前能對應到道具的部位不夠 80 分（${p.score} 分），請改用上面的染色方案。`}</div>`
+      + p.pick.map((s) => renderSlot(s, 4, week)).join('');
   } else {
     const max = (week.slots.some((s) => ACCESSORY.has(s.slot)) ? 70 : 68)
       + week.slots.reduce((n, s) => n + slotPoints(s.slot), 0);
