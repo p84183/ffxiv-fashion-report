@@ -12,6 +12,10 @@ import os
 import sys
 from collections import defaultdict
 
+from opencc import OpenCC
+
+TO_TW = OpenCC("s2tw").convert
+
 SRC, CN, OUT_DIR = sys.argv[1], sys.argv[2], sys.argv[3]
 
 
@@ -186,14 +190,26 @@ for r in read_csv("Stain.csv"):
     tw = (old.get("tw") or "").removesuffix("染劑") or name
     if dye_item != "0":
         targets.setdefault(dye_item, {"slot": "染劑"})
+    # 7.5 merged the per-colour dyes into 通用染劑 etc.; the 繁中 (TW) server is on an
+    # older patch and still uses the per-colour dye from StainTransient.
+    legacy = transient.get(sid, "0")
+    if legacy != "0" and legacy in items_db:
+        targets.setdefault(legacy, {"slot": "染劑"})
     dyes.append({"id": int(sid), "n": tw, "zh": name, "hex": f"#{color:06x}",
-                 "shade": shade, "o": sub, "item": int(dye_item)})
+                 "shade": shade, "o": sub, "item": int(dye_item),
+                 "item_tw": int(legacy) if legacy != "0" and old.get("tw") else None})
 
 # ---- 輸出 ----
 out = {}
 for iid, t in targets.items():
     n = items_db[iid]["name"]
-    entry = {"n": n.get("tw") or n.get("zh") or n.get("en"), "s": t["slot"]}
+    entry = {"n": TO_TW(n.get("tw") or n.get("zh") or n.get("en")), "s": t["slot"]}
+    # Teamcraft fills some missing tw names with the simplified text (通用染剂), so a
+    # name that isn't Traditional already counts as missing.
+    if not n.get("tw") or n.get("tw") != TO_TW(n.get("tw")):
+        entry["notw"] = 1  # not on the 繁中 server's client yet
+    if n.get("zh") and TO_TW(n["zh"]) != entry["n"]:
+        entry["zt"] = TO_TW(n["zh"])  # CN name in Traditional, so searches with sheet names hit
     if n.get("zh") and n.get("zh") != entry["n"]:
         entry["zh"] = n["zh"]
     if n.get("en"):

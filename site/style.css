@@ -113,3 +113,7 @@ h3 { font-size: 16px; margin: 20px 0 8px; }
 .badge.b-video { background: var(--accent-soft); color: var(--accent); }
 .plan { display: grid; gap: 6px; }
 .plan-head { font-size: 15px; }
+.title-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
+.server { font-size: 14px; color: var(--muted); }
+.sub.warn { color: #b3261e; }
+.row .sub + .sub, .row span .sub { margin-left: 6px; }
