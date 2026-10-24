@@ -111,3 +111,5 @@ h3 { font-size: 16px; margin: 20px 0 8px; }
 }
 .dye { font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .badge.b-video { background: var(--accent-soft); color: var(--accent); }
+.plan { display: grid; gap: 6px; }
+.plan-head { font-size: 15px; }
