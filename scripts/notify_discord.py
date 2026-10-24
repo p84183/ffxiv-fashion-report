@@ -35,6 +35,11 @@ def ease(item):
     return best
 
 
+def tw_ease(item):
+    """Items the TW/HK/Macau servers don't have yet go last."""
+    return ease(item) + (1000 if (item or {}).get('notw') else 0)
+
+
 def how(item):
     for s in sorted(item.get('src', []), key=lambda s: ease({'src': [s]})):
         if s['t'] == 'shop':
@@ -66,11 +71,11 @@ def main():
         return
 
     def best(slot):
-        ids = sorted(slot['items'], key=lambda i: ease(items.get(str(i))))
+        ids = sorted(slot['items'], key=lambda i: tw_ease(items.get(str(i))))
         return items.get(str(ids[0])) if ids else None
 
     base = 70 if any(s['slot'] in ACCESSORY for s in week['slots']) else 68
-    usable = sorted((s for s in week['slots'] if s['items']), key=lambda s: ease(best(s)))
+    usable = sorted((s for s in week['slots'] if s['items']), key=lambda s: tw_ease(best(s)))
     pick, score = [], base
     for s in usable:
         if score >= 80:
@@ -89,7 +94,7 @@ def main():
             chosen = ([d for d in dyes if d['slot'] != gear['slot']] + [d for d in dyes if d['slot'] == gear['slot']])[:need]
             if len(chosen) == need:
                 lines = [f'**{SLOT_LABEL[gear["slot"]]}**（{gear["hint"]}）穿 {best(gear)["n"]} — {how(best(gear))}']
-                lines += [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}** 任意可染色裝備染 {d["color"]}（{d["note"] or "通用染劑"}）' for d in chosen]
+                lines += [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}** 任意可染色裝備染 {d.get("tw") or d["color"]}（{d.get("note_tw") or "取得方式不明"}）' for d in chosen]
                 fields.append({'name': f'最簡單 80 分：1 件裝備 + {need} 個染色（{base} + {pts(gear)} + {2 * need} = {base + pts(gear) + 2 * need} 分）',
                                'value': '\n'.join(lines)[:1024]})
 
@@ -106,7 +111,7 @@ def main():
     if week.get('easy80'):
         fields.append({'name': '攻略組的簡易 80 分', 'value': week['easy80'][:1024]})
     if has_dyes:
-        dyes = [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}**：{d["shade"]}系 +1／{d["color"]} +2' for d in week['dyes']]
+        dyes = [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}**：{d["shade"]}系 +1／{d.get("tw") or d["color"]} +2' for d in week['dyes']]
         fields.append({'name': '染色答案', 'value': '\n'.join(dyes)[:1024]})
     else:
         fields.append({'name': '染色答案', 'value': '尚未公布（通常週五出），出來後會再通知一次'})
@@ -117,7 +122,7 @@ def main():
         'embeds': [{
             'title': f'第 {week["period"]} 期｜{week["theme"]}' + ('（染色答案更新）' if state.get('period') == week['period'] else ''),
             **({'url': link} if link else {}),
-            'description': f'國服 {week["date"]} 起的一週',
+            'description': f'國服 {week["date"]} 起的一週｜染色名稱與取得方式為台港澳版',
             'color': 0x8A5A1E,
             'fields': fields,
         }],

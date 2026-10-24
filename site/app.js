@@ -20,7 +20,20 @@ const SRC_KIND = {
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const state = { weeks: null, items: {}, allItems: null, dyes: [], mode: 'pass80' };
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* private mode */ } },
+};
+const state = { weeks: null, items: {}, allItems: null, dyes: [], mode: 'pass80', server: store.get('server') || 'tw' };
+const isTW = () => state.server === 'tw';
+
+// The 繁中 (台港澳) server is on a pre-7.5 patch: per-colour dyes, its own colour
+// names, and no newest gear yet. The CN server has the 7.5 dyes.
+const dyeName = (d) => (isTW() ? d.tw || d.color : d.color);
+const dyeItem = (d) => (isTW() ? d.item_tw || d.item : d.item);
+const dyeNote = (d) => (isTW() ? d.note_tw : d.note);
+const getItem = (id) => state.items[id] || (state.allItems && state.allItems[id]);
+const itemEase = (id) => { const it = getItem(id); return ease(it) + (isTW() && it && it.notw ? 1000 : 0); };
 
 async function getJSON(path) {
   const res = await fetch(path);
@@ -74,7 +87,8 @@ function srcShort(item) {
 function itemChip(id) {
   const it = state.items[id] || (state.allItems && state.allItems[id]);
   if (!it) return '';
-  return `<button class="chip" data-item="${id}">${esc(it.n)}<span class="sub">${esc(srcShort(it))}</span></button>`;
+  const missing = isTW() && it.notw ? '<span class="sub warn">台服未實裝</span>' : '';
+  return `<button class="chip" data-item="${id}">${esc(it.n)}<span class="sub">${esc(srcShort(it))}</span>${missing}</button>`;
 }
 
 function showItem(id) {
@@ -84,7 +98,7 @@ function showItem(id) {
   const alt = [it.zh && it.zh !== it.n ? it.zh : '', it.en].filter(Boolean).join('／');
   const el = $('#detail');
   el.innerHTML = `<div class="inner"><button class="close">關閉</button>
-    <h2>${esc(it.n)}</h2><div class="alt">${esc(it.s || '')}${alt ? `｜${esc(alt)}` : ''}${it.p ? `｜${(it.p / 10).toFixed(1)} 版` : ''}</div>
+    <h2>${esc(it.n)}</h2><div class="alt">${esc(it.s || '')}${alt ? `｜${esc(alt)}` : ''}${it.notw ? '｜台港澳版尚未實裝' : ''}</div>
     ${src ? `<ul class="src">${src}</ul>` : '<p class="note">資料庫裡沒有這件的取得方式（可能是活動、特典或已絕版）。</p>'}</div>`;
   el.hidden = false;
 }
@@ -94,13 +108,13 @@ function showItem(id) {
 function slotPoints(slot) { return ACCESSORY.has(slot) ? 6 : 8; }
 
 function bestItems(slot) {
-  return [...slot.items].sort((a, b) => ease(state.items[a]) - ease(state.items[b]));
+  return [...slot.items].sort((a, b) => itemEase(a) - itemEase(b));
 }
 
 function plan80(week) {
   const base = week.slots.some((s) => ACCESSORY.has(s.slot)) ? 70 : 68;
   const usable = week.slots.filter((s) => s.items.length)
-    .map((s) => ({ s, cost: ease(state.items[bestItems(s)[0]]) }))
+    .map((s) => ({ s, cost: itemEase(bestItems(s)[0]) }))
     .sort((a, b) => a.cost - b.cost || slotPoints(b.s.slot) - slotPoints(a.s.slot));
   const pick = [];
   let score = base;
@@ -117,9 +131,11 @@ function plan80(week) {
 function planDye(week) {
   if (!week.dyes || !week.dyes.length) return null;
   const base = week.slots.some((s) => ACCESSORY.has(s.slot)) ? 70 : 68;
-  const dyes = [...week.dyes].sort((a, b) => ease(state.items[a.item]) - ease(state.items[b.item]));
+  // On TW the per-colour dyes' shop data is gone from the item database, so rank them
+  // by the CN item (same vendors before 7.5).
+  const dyes = [...week.dyes].sort((a, b) => ease(getItem(a.item)) - ease(getItem(b.item)));
   const gear = week.slots.filter((s) => s.items.length)
-    .sort((a, b) => ease(state.items[bestItems(a)[0]]) - ease(state.items[bestItems(b)[0]]))[0];
+    .sort((a, b) => itemEase(bestItems(a)[0]) - itemEase(bestItems(b)[0]))[0];
   const plans = [];
   if (gear) {
     const need = Math.max(0, Math.ceil((80 - base - slotPoints(gear.slot)) / 2));
@@ -132,11 +148,15 @@ function planDye(week) {
   return plans;
 }
 
+function dyeChip(d) {
+  return `<button class="chip" data-item="${dyeItem(d)}"><span class="sw" style="background:${esc(d.hex || 'transparent')}"></span>${esc(dyeName(d))}</button>`;
+}
+
 function dyeLine(d) {
-  const it = state.items[d.item];
-  return `<div class="dye"><b>${SLOT_LABEL[d.slot] || d.slot}</b> 任意可染色裝備，染
-    <button class="chip" data-item="${d.item}"><span class="sw" style="background:${esc(d.hex || 'transparent')}"></span>${esc(d.color)}</button>
-    <span class="note">${it ? esc(it.n) : ''}${d.note ? `（${esc(d.note)}）` : ''}</span></div>`;
+  const it = getItem(dyeItem(d));
+  const note = dyeNote(d);
+  return `<div class="dye"><b>${SLOT_LABEL[d.slot] || d.slot}</b> 任意可染色裝備，染 ${dyeChip(d)}
+    <span class="note">${it ? esc(it.n) : ''}${note ? `（${esc(note)}）` : ''}</span></div>`;
 }
 
 function renderDyePlan(p) {
@@ -156,8 +176,8 @@ function dyeFor(week, slot) {
 
 function dyeTag(d) {
   if (!d) return '';
-  const chip = d.item ? `<button class="chip" data-item="${d.item}"><span class="sw" style="background:${esc(d.hex || 'transparent')}"></span>${esc(d.color)}</button>` : `<b>${esc(d.color)}</b>`;
-  return `<div class="dye">染色：${esc(d.shade)}色系 +1｜${chip} +2${d.note ? `<span class="note">（${esc(d.note)}）</span>` : ''}</div>`;
+  const note = dyeNote(d);
+  return `<div class="dye">染色：${esc(d.shade)}色系 +1｜${dyeChip(d)} +2${note ? `<span class="note">（${esc(note)}）</span>` : ''}</div>`;
 }
 
 function renderSlot(s, limit, week) {
@@ -185,7 +205,7 @@ function renderWeek() {
     const ok = p.score >= 80;
     const dyePlans = planDye(week);
     const easy = dyePlans && dyePlans.length
-      ? `<h3>最簡單：裝備 + 染色</h3><p class="note">染劑都能直接買到，下面依取得難易度挑好了；「任意可染色裝備」指該部位穿任何能染色的裝備即可。</p>${dyePlans.map(renderDyePlan).join('')}`
+      ? `<h3>最簡單：裝備 + 染色</h3><p class="note">染劑都能直接買到，下面依取得難易度挑好了；「任意可染色裝備」指該部位穿任何能染色的裝備即可。${isTW() ? '台港澳版用各色染劑，取得方式是國服 7.5 版之前的資訊，僅供參考。' : ''}</p>${dyePlans.map(renderDyePlan).join('')}`
       : `<div class="callout">這期的染色答案還沒公布（攻略影片通常週五出），公布後這裡會出現「1 件裝備 + 染色」的簡易 80 分方案。</div>`;
     $('#week-body').innerHTML = easy
       + (week.easy80 ? `<h3>攻略組的簡易 80 分</h3><div class="card"><pre>${esc(week.easy80)}</pre></div>` : '')
@@ -224,9 +244,13 @@ async function ensureAllItems() {
   }
 }
 
+// Variant characters people type interchangeably (遊擊/游擊 …).
+const VARIANTS = { 遊: '游', 臺: '台', 裡: '裏', 着: '著', 衞: '衛', 綫: '線', 羣: '群', 峯: '峰', 爲: '為', 鈎: '鉤', 污: '汙', 劍: '劍', 剑: '劍' };
+const fold = (str) => String(str || '').toLowerCase().replace(/[\s・·]/g, '').replace(/./g, (c) => VARIANTS[c] || c);
+
 let searchTimer;
 async function runSearch() {
-  const q = $('#q').value.trim().toLowerCase();
+  const q = fold($('#q').value);
   if (!q) { $('#results').innerHTML = '<p class="empty">輸入關鍵字開始查詢。</p>'; return; }
   await ensureAllItems();
   const slot = $('#slot-filter').value;
@@ -235,13 +259,27 @@ async function runSearch() {
   for (const [id, it] of Object.entries(state.allItems)) {
     if (slot && it.s !== slot) continue;
     if (needSrc && !(it.src && it.src.length)) continue;
-    if ((it.n || '').toLowerCase().includes(q) || (it.zh || '').toLowerCase().includes(q) || (it.en || '').toLowerCase().includes(q)) {
-      hits.push(id);
-      if (hits.length >= 200) break;
+    // n = 繁中 name, zt = CN name in Traditional (what the sheet and guides call it).
+    const names = [it.n, it.zt, it.zh, it.en].map(fold);
+    let rank = 9;
+    for (const n of names) {
+      if (!n) continue;
+      if (n === q) rank = Math.min(rank, 0);
+      else if (n.startsWith(q)) rank = Math.min(rank, 1);
+      else if (n.includes(q)) rank = Math.min(rank, 2);
     }
+    if (rank < 9) hits.push([rank + (isTW() && it.notw ? 3 : 0), it.n.length, id]);
   }
-  $('#results').innerHTML = hits.length
-    ? hits.map((id) => { const it = state.allItems[id]; return `<button class="row" data-item="${id}"><span>${esc(it.n)}</span><span class="sub">${esc(it.s || '')}｜${esc(srcShort(it))}</span></button>`; }).join('')
+  hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const shown = hits.slice(0, 200);
+  $('#results').innerHTML = shown.length
+    ? (hits.length > shown.length ? `<p class="note">共 ${hits.length} 筆，顯示最相關的 ${shown.length} 筆，可再加字或選部位縮小範圍。</p>` : '')
+      + shown.map(([, , id]) => {
+        const it = state.allItems[id];
+        const alias = it.zt ? `<span class="sub">國服：${esc(it.zt)}</span>` : '';
+        const missing = isTW() && it.notw ? '｜台服未實裝' : '';
+        return `<button class="row" data-item="${id}"><span>${esc(it.n)} ${alias}</span><span class="sub">${esc(it.s || '')}｜${esc(srcShort(it))}${missing}</span></button>`;
+      }).join('')
     : '<p class="empty">找不到符合的道具。</p>';
 }
 
@@ -249,7 +287,13 @@ async function runSearch() {
 
 function renderRules() {
   $('#rules').textContent = state.weeks.rules || '';
-  $('#dyes').innerHTML = state.dyes.map((d) => `<button class="chip" data-item="${d.item}"><span class="sw" style="background:${esc(d.hex)}"></span>${esc(d.n)}</button>`).join('');
+  $('#dyes').innerHTML = state.dyes.map((d) => {
+    const item = isTW() ? d.item_tw || d.item : d.item;
+    return `<button class="chip" data-item="${item}"><span class="sw" style="background:${esc(d.hex)}"></span>${esc(isTW() ? d.n : d.zh)}</button>`;
+  }).join('');
+  $('#dye-note').textContent = isTW()
+    ? '台港澳版還在 7.5 版之前，每個顏色用各自的染劑（例如「木炭灰染劑」）。點顏色看取得方式。'
+    : '國服 7.5 版起一般顏色都用「通用染劑」染，少數顏色要用「追加染劑1／2」。點顏色看取得方式。';
 }
 
 /* ---------- wiring ---------- */
@@ -286,6 +330,14 @@ $('#week-select').addEventListener('change', () => {
 $('#q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 200); });
 $('#slot-filter').addEventListener('change', runSearch);
 $('#has-src').addEventListener('change', runSearch);
+$('#server').value = state.server;
+$('#server').addEventListener('change', () => {
+  state.server = $('#server').value;
+  store.set('server', state.server);
+  renderWeek();
+  renderRules();
+  if ($('#q').value) runSearch();
+});
 
 (async function init() {
   try {

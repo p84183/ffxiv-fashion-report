@@ -9,7 +9,12 @@
 </head>
 <body>
 <header class="top">
-  <h1>時尚品鑑搭配查詢</h1>
+  <div class="title-row">
+    <h1>時尚品鑑搭配查詢</h1>
+    <label class="server">伺服器
+      <select id="server"><option value="tw">台港澳（繁中）</option><option value="cn">國服</option></select>
+    </label>
+  </div>
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="week" aria-selected="true">每週搭配</button>
     <button role="tab" data-tab="search" aria-selected="false">裝備／染劑查詢</button>
@@ -35,7 +40,7 @@
     <input id="q" type="search" placeholder="輸入裝備或染劑名稱（繁中、簡中、英文皆可）" autocomplete="off">
     <div class="filters">
       <select id="slot-filter"><option value="">全部部位</option></select>
-      <label><input type="checkbox" id="has-src" checked> 只顯示有取得方式的</label>
+      <label><input type="checkbox" id="has-src"> 只顯示有取得方式的</label>
     </div>
     <div id="results"><p class="empty">輸入關鍵字開始查詢。第一次查詢會載入完整道具資料（約 1 MB）。</p></div>
   </section>
@@ -43,7 +48,7 @@
   <section id="tab-rules" class="panel" hidden>
     <div class="card"><pre id="rules"></pre></div>
     <h3>染色</h3>
-    <p class="note">7.5 版起一般顏色都用「通用染劑」染，少數顏色要用「追加染劑1／2」。下表列出每個顏色要用哪種染劑，點顏色看取得方式。</p>
+    <p class="note" id="dye-note"></p>
     <div id="dyes" class="chips"></div>
   </section>
 

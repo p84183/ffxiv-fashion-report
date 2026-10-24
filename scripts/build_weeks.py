@@ -41,6 +41,7 @@ CURRENT_TAB = 'dewveu'
 FIRST_ROW = 149
 FIRST_CN_PERIOD = 16                    # the sheet's own note: CN period 1 = global week 16
 FIRST_CN_DATE = datetime.date(2018, 5, 15)
+DYE_CHANGE_PERIOD = 430                 # CN guides switch to the 7.5 dye vendors around here
 WILDCARD = re.compile(r'XX|xx|ＸＸ|X(?=色)|\*')
 BRACKETS = re.compile(r'[（(【\[][^）)】\]]*[）)】\]]')
 
@@ -189,7 +190,8 @@ def parse_dye(comment, dyes_by_zh):
             continue  # typo'd or free-text line, not a colour we can show
         seen.add(key)
         dyes.append({'slot': key, 'shade': shade, 'color': color, 'hex': d.get('hex'),
-                     'item': d.get('item'), 'stain': d.get('id'), 'note': (note or '').strip()})
+                     'item': d.get('item'), 'stain': d.get('id'), 'note': (note or '').strip(),
+                     'tw': d.get('n'), 'item_tw': d.get('item_tw')})
     # The 80-point tips run from the first "80分" heading to the closing reminders.
     easy, on = [], False
     for ln in comment.splitlines():
@@ -329,8 +331,22 @@ def main():
             w['easy80'] = TO_TW(w['easy80'])
     rules = TO_TW(rules)
 
+    # The 繁中 server is on a pre-7.5 patch and still sells the per-colour dyes, so give
+    # it the acquisition note the guides used before CN's 7.5 dye change (~period 430).
+    before = {}
+    for w in sorted(weeks, key=lambda w: w['period']):
+        if w['period'] >= DYE_CHANGE_PERIOD:
+            break
+        for d in w.get('dyes', []):
+            if d['note']:
+                before[d['stain']] = d['note']
+    for w in weeks:
+        for d in w.get('dyes', []):
+            d['note_tw'] = d['note'] if w['period'] < DYE_CHANGE_PERIOD else before.get(d['stain'], '')
+
     used = sorted({i for w in weeks for s in w['slots'] for i in s['items']})
-    dye_items = {d['item'] for d in json.load(open(f'{data_dir}/dyes.json', encoding='utf-8')) if d.get('item')}
+    dye_items = {i for d in json.load(open(f'{data_dir}/dyes.json', encoding='utf-8'))
+                 for i in (d.get('item'), d.get('item_tw')) if i}
     subset = sorted(set(used) | dye_items)
     out = {
         'generated': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='minutes'),
