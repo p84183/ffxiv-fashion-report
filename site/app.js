@@ -296,12 +296,74 @@ function renderRules() {
     : '國服 7.5 版起一般顏色都用「通用染劑」染，少數顏色要用「追加染劑1／2」。點顏色看取得方式。';
 }
 
+/* ---------- market tax ---------- */
+
+const UNIVERSALIS = 'https://universalis.app/api/v2';
+const TAX_CITIES = [
+  ['Limsa Lominsa', '利姆薩·羅敏薩', '利姆萨·罗敏萨'], ['Gridania', '格里達尼亞', '格里达尼亚'],
+  ["Ul'dah", '烏爾達哈', '乌尔达哈'], ['Ishgard', '伊修加爾德', '伊修加德'], ['Kugane', '黃金港', '黄金港'],
+  ['Crystarium', '水晶都', '水晶都'], ['Old Sharlayan', '舊薩雷安', '旧萨雷安'], ['Tuliyollal', '圖萊尤拉', '图莱尤拉'],
+];
+const TAX_REGION = { tw: '繁中服', cn: '中国' };
+const tax = { dcs: null, names: null, rates: {} };
+
+// Universalis answers all zeros for a world nobody has uploaded rates for; 5% is the normal rate.
+const hasRates = (r) => r && TAX_CITIES.some(([k]) => r[k]);
+const taxLabel = (v) => (v >= 5 ? '不減稅' : `減稅 ${v}%`);
+
+async function taxWorlds() {
+  if (!tax.dcs) {
+    const [dcs, worlds] = await Promise.all([getJSON(`${UNIVERSALIS}/data-centers`), getJSON(`${UNIVERSALIS}/worlds`)]);
+    tax.dcs = dcs;
+    tax.names = Object.fromEntries(worlds.map((w) => [w.id, w.name]));
+  }
+  return tax.dcs.filter((dc) => dc.region === TAX_REGION[state.server]);
+}
+
+async function taxRates(world) {
+  if (!tax.rates[world]) tax.rates[world] = getJSON(`${UNIVERSALIS}/tax-rates?world=${world}`).catch((err) => { delete tax.rates[world]; throw err; });
+  return tax.rates[world];
+}
+
+async function renderTax() {
+  let dcs;
+  try { dcs = await taxWorlds(); } catch (err) {
+    $('#tax-body').innerHTML = `<p class="empty">稅率資料載入失敗：${esc(err.message)}</p>`;
+    return;
+  }
+  const sel = $('#tax-world');
+  const ids = dcs.flatMap((dc) => dc.worlds);
+  sel.innerHTML = dcs.map((dc) => `<optgroup label="${esc(dc.name)}">${dc.worlds.map((w) => `<option value="${w}">${esc(tax.names[w] || w)}</option>`).join('')}</optgroup>`).join('');
+  const saved = Number(store.get(`taxWorld-${state.server}`));
+  sel.value = String(ids.includes(saved) ? saved : ids[0]);
+  await renderTaxWorld();
+}
+
+async function renderTaxWorld() {
+  const world = Number($('#tax-world').value);
+  if (!world) return;
+  const cn = state.server === 'cn';
+  $('#tax-body').innerHTML = '<p class="empty">載入中…</p>';
+  const dc = tax.dcs.find((d) => d.worlds.includes(world));
+  const all = await Promise.all(dc.worlds.map((w) => taxRates(w).catch(() => null)));
+  if (Number($('#tax-world').value) !== world) return;
+  const r = all[dc.worlds.indexOf(world)];
+  $('#tax-body').innerHTML = hasRates(r)
+    ? `<div class="card tax"><div class="plan-head">${esc(tax.names[world])}｜市場的減稅資訊</div>${TAX_CITIES.map(([k, tw, zh]) => `<div class="tax-row${r[k] < 5 ? ' cut' : ''}"><span>${cn ? zh : tw}</span><b>${taxLabel(r[k])}</b></div>`).join('')}</div>`
+    : '<p class="empty">這個伺服器目前沒有人上傳稅率資料，請以遊戲內為準。</p>';
+  $('#tax-all').innerHTML = `<table class="tax-table"><thead><tr><th></th>${dc.worlds.map((w) => `<th${w === world ? ' class="me"' : ''}>${esc(tax.names[w])}</th>`).join('')}</tr></thead><tbody>${
+    TAX_CITIES.map(([k, tw, zh]) => `<tr><th>${cn ? zh : tw}</th>${all.map((x, i) => (hasRates(x)
+      ? `<td class="${x[k] < 5 ? 'cut' : ''}${dc.worlds[i] === world ? ' me' : ''}">${x[k]}%</td>`
+      : `<td class="na${dc.worlds[i] === world ? ' me' : ''}">—</td>`)).join('')}</tr>`).join('')}</tbody></table>`;
+}
+
 /* ---------- wiring ---------- */
 
 function setTab(name) {
   document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
   if (name === 'search') $('#q').focus();
+  if (name === 'tax' && !$('#tax-world').options.length) renderTax();
 }
 
 document.addEventListener('click', async (e) => {
@@ -329,6 +391,10 @@ $('#week-select').addEventListener('change', () => {
 });
 $('#q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 200); });
 $('#slot-filter').addEventListener('change', runSearch);
+$('#tax-world').addEventListener('change', () => {
+  store.set(`taxWorld-${state.server}`, $('#tax-world').value);
+  renderTaxWorld();
+});
 $('#has-src').addEventListener('change', runSearch);
 $('#server').value = state.server;
 $('#server').addEventListener('change', () => {
@@ -337,6 +403,7 @@ $('#server').addEventListener('change', () => {
   renderWeek();
   renderRules();
   if ($('#q').value) runSearch();
+  if (!$('#tab-tax').hidden || $('#tax-world').options.length) renderTax();
 });
 
 (async function init() {
