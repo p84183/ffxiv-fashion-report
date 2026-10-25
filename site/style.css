@@ -117,3 +117,24 @@ h3 { font-size: 16px; margin: 20px 0 8px; }
 .server { font-size: 14px; color: var(--muted); }
 .sub.warn { color: #b3261e; }
 .row .sub + .sub, .row span .sub { margin-left: 6px; }
+.tax { display: grid; gap: 2px; max-width: 360px; }
+.tax-row { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; font-size: 14px; }
+.tax-row b { font-weight: 400; color: var(--muted); }
+.tax-row.cut b { font-weight: 600; color: var(--accent); }
+.scroll-x { overflow-x: auto; }
+.tax-table { border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+.tax-table th, .tax-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: center; }
+.tax-table tbody th { text-align: left; font-weight: 400; color: var(--muted); }
+.tax-table td { color: var(--muted); }
+.tax-table td.cut { color: var(--accent); font-weight: 600; background: var(--accent-soft); }
+.tax-table .me { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tax-table thead th.me { outline: 0; color: var(--accent); }
+.tax-table td.na { opacity: .5; }
+.tabs { overflow-x: auto; }
+.tabs button { white-space: nowrap; }
+@media (max-width: 520px) { .tabs button { padding: 8px 9px; } }
+.tax-pick { display: grid; gap: 6px; margin-bottom: 12px; }
+.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.tax-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.tax-cards .tax { max-width: none; margin: 0; }
+.tax-table + .tax-table { margin-top: 12px; }
