@@ -133,3 +133,8 @@ h3 { font-size: 16px; margin: 20px 0 8px; }
 .tabs { overflow-x: auto; }
 .tabs button { white-space: nowrap; }
 @media (max-width: 520px) { .tabs button { padding: 8px 9px; } }
+.tax-pick { display: grid; gap: 6px; margin-bottom: 12px; }
+.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.tax-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.tax-cards .tax { max-width: none; margin: 0; }
+.tax-table + .tax-table { margin-top: 12px; }
