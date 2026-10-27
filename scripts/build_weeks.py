@@ -42,6 +42,22 @@ FIRST_ROW = 11                          # first row after the history header
 FIRST_CN_PERIOD = 16                    # the sheet's own note: CN period 1 = global week 16
 FIRST_CN_DATE = datetime.date(2018, 5, 15)
 DYE_CHANGE_PERIOD = 430                 # CN guides switch to the 7.5 dye vendors around here
+# Each colour family's dyes (stain ids) in the order the weekly exact-dye answer walks
+# through them, one step per period. Fits every answer from period 400 on; the
+# families changed size at older patches. The 霓虹黃/霓虹綠/金屬鈷鐵綠/金屬黑暗藍
+# entries (98, 99, 124, 125) never showed up in a guide but are needed for the fit.
+DYE_FAMILIES = {
+    '白': [1, 93, 101, 112],
+    '灰': [2, 3, 4, 5],
+    '黑': [6, 92, 102],
+    '紅': [7, 8, 9, 10, 11, 12, 13, 14, 15, 86, 87, 95, 96, 103, 104, 114, 122, 123],
+    '棕': [*range(16, 34), 97, 105, 115],
+    '黃': [*range(34, 43), 88, 89, 94, 98, 113, 116],
+    '綠': [*range(43, 60), 99, 106, 107, 117, 124],
+    '藍': [*range(60, 77), 90, 91, 100, 108, 109, 118, 119, 125],
+    '紫': [*range(77, 86), 110, 111, 120, 121],
+}
+ROTATION_CHECK_FROM = 400               # periods the dye rotation is checked against
 WILDCARD = re.compile(r'XX|xx|ＸＸ|X(?=色)|\*')
 BRACKETS = re.compile(r'[（(【\[][^）)】\]]*[）)】\]]')
 
@@ -383,32 +399,73 @@ def main():
         for d in w.get('dyes', []):
             d['note_tw'] = d['note'] if w['period'] < DYE_CHANGE_PERIOD else before.get(d['stain'], '')
 
-    # Before a week's dye answers come out, guess them from past weeks with the same
-    # hint in the same slot: the colour family repeats almost always (~98% in the
-    # data), the exact colour only about one time in five.
+    # Before a week's dye answers come out, guess them. The colour family follows the
+    # hint (past weeks with the same hint in the same slot agree ~98% of the time).
+    # The exact dye doesn't: each family steps one dye per week through DYE_FAMILIES
+    # and wraps around, and every slot of that family takes the same dye that week.
+    dyes_by_id = {d['id']: d for d in json.load(open(f'{data_dir}/dyes.json', encoding='utf-8'))}
+    last_entry = {}
+    for w in sorted(weeks, key=lambda w: w['period']):
+        for d in w.get('dyes', []):
+            last_entry[d['stain']] = d
+
+    def dye_entry(stain):
+        if stain in last_entry:
+            d = last_entry[stain]
+            return {k: d[k] for k in ('color', 'hex', 'item', 'stain', 'note', 'tw', 'item_tw', 'note_tw') if k in d}
+        d = dyes_by_id[stain]
+        return {'color': TO_TW(d['zh']), 'hex': d.get('hex'), 'item': d.get('item'), 'stain': stain,
+                'note': '', 'tw': d.get('n'), 'item_tw': d.get('item_tw'), 'note_tw': ''}
+
+    def rotate(period, shade):
+        """The family's dye for this period, from the latest earlier week that had one."""
+        fam = DYE_FAMILIES.get(shade)
+        if not fam:
+            return None
+        for p in weeks:                                  # newest first
+            if p['period'] >= period:
+                continue
+            for d in p.get('dyes', []):
+                if d['shade'] == shade and d['stain'] in fam:
+                    return fam[(fam.index(d['stain']) + period - p['period']) % len(fam)], p['period']
+        return None
+
+    hits = tested = 0
+    for w in weeks:
+        if w.get('dyes') and w['period'] >= ROTATION_CHECK_FROM:
+            for d in w['dyes']:
+                r = rotate(w['period'], d['shade'])
+                if r:
+                    tested += 1
+                    hits += r[0] == d['stain']
+
     for w in weeks:
         if w.get('dyes'):
             continue
         guess = []
         for s in w['slots']:
-            past = [(p['period'], d) for p in weeks if p['period'] < w['period'] and p.get('dyes')
+            past = [d for p in weeks if p['period'] < w['period'] and p.get('dyes')
                     and any(o['slot'] == s['slot'] and o['hint'] == s['hint'] for o in p['slots'])
                     for d in p['dyes'] if d['slot'] == s['slot']]
             if not past:
                 continue
             shades = {}
-            for _, d in past:
+            for d in past:
                 shades[d['shade']] = shades.get(d['shade'], 0) + 1
             shade = max(shades, key=shades.get)
-            colors, seen_c = [], set()
-            for period, d in past:                       # weeks are newest first
-                if d['shade'] == shade and d['color'] not in seen_c:
-                    seen_c.add(d['color'])
-                    colors.append({**d, 'period': period})
+            r = rotate(w['period'], shade)
             guess.append({'slot': s['slot'], 'hint': s['hint'], 'shade': shade,
-                          'hits': shades[shade], 'total': len(past), 'colors': colors[:3]})
-        if guess:
+                          'hits': shades[shade], 'total': len(past),
+                          'color': {**dye_entry(r[0]), 'slot': s['slot'], 'shade': shade} if r else None})
+        families = []
+        for shade in DYE_FAMILIES:
+            r = rotate(w['period'], shade)
+            if r:
+                families.append({**dye_entry(r[0]), 'shade': shade})
+        if guess or families:
             w['dye_guess'] = guess
+            w['dye_families'] = families
+            w['dye_check'] = {'hits': hits, 'total': tested, 'from': ROTATION_CHECK_FROM}
 
     used = sorted({i for w in weeks for s in w['slots'] for i in s['items']})
     dye_items = {i for d in json.load(open(f'{data_dir}/dyes.json', encoding='utf-8'))

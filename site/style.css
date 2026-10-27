@@ -151,3 +151,4 @@ details.card summary { color: var(--text); font-size: 14px; }
   h1 { font-size: 19px; margin-bottom: 8px; }
   .top { padding-top: 12px; }
 }
+.fam { white-space: nowrap; }
