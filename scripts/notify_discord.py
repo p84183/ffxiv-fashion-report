@@ -123,9 +123,13 @@ def main():
         fields.append({'name': '染色答案', 'value': '尚未公布（通常週五出），出來後會再通知一次'})
         if week.get('dye_guess'):
             guess = [f'**{SLOT_LABEL.get(g["slot"], g["slot"])}**（{g["hint"]}）：{g["shade"]}系 +1'
-                     f'（往期 {g["hits"]}/{g["total"]}）｜精準色可能是 '
-                     + '、'.join(c.get('tw') or c['color'] for c in g['colors']) for g in week['dye_guess']]
-            fields.append({'name': '染色推測（往期同提示，色系較準，精準色僅供參考）', 'value': '\n'.join(guess)[:1024]})
+                     f'（往期 {g["hits"]}/{g["total"]}）'
+                     + (f'｜精準色預測 {g["color"].get("tw") or g["color"]["color"]} +2' if g.get('color') else '')
+                     for g in week['dye_guess']]
+            chk = week.get('dye_check') or {}
+            title = '染色推測（色系看往期同提示，精準色依每週輪替推算'
+            title += f'，第 {chk["from"]} 期起回測 {chk["hits"]}/{chk["total"]}）' if chk.get('total') else '）'
+            fields.append({'name': title, 'value': '\n'.join(guess)[:1024]})
 
     link = f'{site}/#{week["period"]}' if site else None
     payload = {

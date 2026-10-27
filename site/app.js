@@ -181,15 +181,19 @@ function dyeTag(d) {
 }
 
 // Shown until the week's dye answers come out: per hinted slot, the colour family
-// past weeks with the same hint used, and their exact colours.
+// past weeks with the same hint used, and the exact dye from the weekly rotation.
 function renderDyeGuess(week) {
-  const g = week.dye_guess;
-  if (!g || !g.length) return '';
+  const g = week.dye_guess || [];
+  const fams = week.dye_families || [];
+  if (!g.length && !fams.length) return '';
+  const chk = week.dye_check;
   const rows = g.map((d) => `<div class="dye"><b>${SLOT_LABEL[d.slot] || d.slot}</b>（提示：${esc(d.hint)}）
-    染 <b>${esc(d.shade)}色系</b> +1<span class="note">（往期同提示 ${d.hits}/${d.total} 次）</span>｜
-    精準色可能是 ${d.colors.map((c) => `${dyeChip(c)}<span class="note">第 ${c.period} 期</span>`).join(' ')}</div>`).join('');
-  return `<h3>染色推測</h3><p class="note">依往期同部位、同提示的染色答案推測，正式答案出來後會自動換掉。過去資料裡色系幾乎都一樣（約 98%），精準色只有約 2 成猜中，所以只建議當成 +1 的同色系來染。</p>
-    <div class="card plan guess">${rows}</div>`;
+    染 <b>${esc(d.shade)}色系</b> +1<span class="note">（往期同提示 ${d.hits}/${d.total} 次）</span>${d.color ? `｜精準色預測 ${dyeChip(d.color)} +2` : ''}</div>`).join('');
+  const famRow = fams.length
+    ? `<div class="dye"><b>各色系本期精準色</b> ${fams.map((c) => `<span class="fam"><span class="note">${esc(c.shade)}</span>${dyeChip(c)}</span>`).join(' ')}</div>`
+    : '';
+  return `<h3>染色推測</h3><p class="note">色系依往期同部位、同提示推測（約 98% 相同）。精準色是遊戲每週照固定順序輪替，同一週同色系的部位都染同一色，依此從上一期往後推算${chk && chk.total ? `，第 ${chk.from} 期起回測 ${chk.hits}/${chk.total} 命中` : ''}。依國服資料推算，台港澳服尚未驗證；正式答案出來後會自動換掉。</p>
+    <div class="card plan guess">${rows}${famRow}</div>`;
 }
 
 function slotHead(slot, hint) {
@@ -232,14 +236,16 @@ function renderSummary(week) {
     const d = dyes.get(k);
     const g = guess.get(k);
     const dye = d ? dyeChip(d)
-      : g ? `<span class="chip unknown guess" title="往期同提示推測"><span class="sw" style="background:${esc((g.colors[0] && g.colors[0].hex) || 'transparent')}"></span>${esc(g.shade)}色系？</span>`
+      : g ? (g.color
+        ? `<button class="chip guess" data-item="${dyeItem(g.color)}" title="依每週輪替推算的精準色"><span class="sw" style="background:${esc(g.color.hex || 'transparent')}"></span>${esc(dyeName(g.color))}？</button>`
+        : `<span class="chip unknown guess" title="往期同提示推測">${esc(g.shade)}色系？</span>`)
         : '';
     const hint = s ? `<span class="sum-hint">${esc(s.hint)}</span>` : '<span class="sum-hint note">只看染色</span>';
     return `<div class="sum-row"><div class="sum-top"><span class="slot-name">${SLOT_LABEL[k]}</span>${s ? `<span class="pts">+${slotPoints(k)}</span>` : ''}${hint}</div>
       <div class="sum-gear">${gear}</div><div class="sum-dye">${dye}</div></div>`;
   }).join('');
   const status = dyes.size ? '<span class="badge b-sheet">染色答案已公布</span>'
-    : guess.size ? '<span class="badge b-guess">染色未公布，「？」是往期推測</span>'
+    : guess.size ? '<span class="badge b-guess">染色未公布，「？」是推算</span>'
       : '<span class="badge b-none">染色未公布</span>';
   return `<div class="summary card"><div class="sum-head"><b>本週答案總覽</b>${status}</div>${rows}
     <p class="note">裝備列出最好拿的一件，點一下看取得方式；完整清單在下方。</p></div>`;
