@@ -207,6 +207,15 @@ def parse_dye(comment, dyes_by_zh):
     return dyes, '\n'.join(easy)
 
 
+CURRENT_LABELS = [('头', 'head'), ('身', 'body'), ('手部', 'hands'), ('腿', 'legs'), ('脚', 'feet'),
+                  ('耳', 'ears'), ('项', 'neck'), ('颈', 'neck'), ('腕', 'wrist'), ('手镯', 'wrist'),
+                  ('左', 'ringL'), ('戒', 'ringR')]
+
+
+def current_slot(label):
+    return next((key for k, key in CURRENT_LABELS if k in label), None)
+
+
 def period_date(period):
     return (FIRST_CN_DATE + datetime.timedelta(weeks=period - FIRST_CN_PERIOD)).isoformat()
 
@@ -222,10 +231,17 @@ def main():
     hint_rows = [r for r in range(FIRST_ROW, 1100) if text(hist.get(str(r), {}).get('2'))]
     latest = int(text(cur.get('1', {}).get('5')) or 0)
 
+    # Only the oldest rows carry a period number, and the current-week tab moves on to
+    # the next period before the history tab gets its row, so count up from the bottom.
+    periods, p = {}, 0
+    for r in reversed(hint_rows):
+        p = int(text(hist[str(r)].get('1')) or 0) or p + 1
+        periods[r] = p
+
     weeks = []
     for n, r in enumerate(hint_rows):
         row = hist[str(r)]
-        period = int(text(row.get('1')) or 0) or (latest - n)
+        period = periods[r]
         if period < FIRST_CN_PERIOD:
             continue                             # global-only weeks, English names
         nxt = hint_rows[n + 1] if n + 1 < len(hint_rows) else r + 2
@@ -246,6 +262,21 @@ def main():
             })
         weeks.append({'period': period, 'date': period_date(period),
                       'theme': text(row.get('2')), 'slots': slots})
+
+    # A new week shows up in the current-week tab first: per slot, a label row
+    # ("头部防具") followed by "本期提示" with the hint.
+    if weeks and latest > weeks[0]['period']:
+        slots = []
+        for r in range(len(cur) + 40):
+            row = cur.get(str(r), {})
+            if text(row.get('1')) != '本期提示' or not text(row.get('2')):
+                continue
+            key = current_slot(text(cur.get(str(r - 1), {}).get('1')))
+            if key and all(x['slot'] != key for x in slots):
+                slots.append({'slot': key, 'hint': text(row.get('2')), 'answer': '', 'items': []})
+        if slots:
+            theme = text(cur.get('2', {}).get('5')) or text(cur.get('3', {}).get('5')) or '主题未公布'
+            weeks.append({'period': latest, 'date': period_date(latest), 'theme': theme, 'slots': slots})
 
     weeks.sort(key=lambda w: -w['period'])
 
