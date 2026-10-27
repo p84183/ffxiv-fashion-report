@@ -38,7 +38,7 @@ SLOTS = [
 ]
 HISTORY_TAB = 'BB08J2'
 CURRENT_TAB = 'dewveu'
-FIRST_ROW = 149
+FIRST_ROW = 11                          # first row after the history header
 FIRST_CN_PERIOD = 16                    # the sheet's own note: CN period 1 = global week 16
 FIRST_CN_DATE = datetime.date(2018, 5, 15)
 DYE_CHANGE_PERIOD = 430                 # CN guides switch to the 7.5 dye vendors around here
@@ -228,7 +228,13 @@ def main():
     items, by_slot = load_items(items_path)
 
     # Hint rows have a theme in column C; the next non-empty row holds the answers.
-    hint_rows = [r for r in range(FIRST_ROW, 1100) if text(hist.get(str(r), {}).get('2'))]
+    # Above the newest week sit hidden placeholder rows: future themes with no hints
+    # yet, the nearest one being next week's. Real weeks start at the first row with hints.
+    theme_rows = [r for r in range(FIRST_ROW, 1100) if text(hist.get(str(r), {}).get('2'))]
+    has_hints = lambda r: any(text(hist[str(r)].get(str(col))) for col, _, _ in SLOTS)
+    first = next((n for n, r in enumerate(theme_rows) if has_hints(r)), 0)
+    hint_rows = theme_rows[first:]
+    next_theme = text(hist[str(theme_rows[first - 1])].get('2')) if first else ''
     latest = int(text(cur.get('1', {}).get('5')) or 0)
 
     # Only the oldest rows carry a period number, and the current-week tab moves on to
@@ -275,7 +281,7 @@ def main():
             if key and all(x['slot'] != key for x in slots):
                 slots.append({'slot': key, 'hint': text(row.get('2')), 'answer': '', 'items': []})
         if slots:
-            theme = text(cur.get('2', {}).get('5')) or text(cur.get('3', {}).get('5')) or '主题未公布'
+            theme = next_theme or '主题未公布'
             weeks.append({'period': latest, 'date': period_date(latest), 'theme': theme, 'slots': slots})
 
     weeks.sort(key=lambda w: -w['period'])
