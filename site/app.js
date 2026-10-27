@@ -192,25 +192,65 @@ function renderDyeGuess(week) {
     <div class="card plan guess">${rows}</div>`;
 }
 
+function slotHead(slot, hint) {
+  return `<div class="slot-head"><span class="slot-name">${SLOT_LABEL[slot] || slot}</span>${hint}</div>`;
+}
+
+function noteCard(text) {
+  return `<details class="more-info"><summary>攻略組整理的取得方式</summary><pre>${esc(text)}</pre></details>`;
+}
+
 function renderSlot(s, limit, week) {
   const ids = bestItems(s);
   const shown = limit ? ids.slice(0, limit) : ids;
   const rest = ids.length - shown.length;
   const basis = s.basis === 'history' ? `${BASIS.history}（第 ${s.from} 期）` : BASIS[s.basis];
-  return `<div class="slot">
-    <div class="label">${SLOT_LABEL[s.slot]}<br><span class="pts">+${slotPoints(s.slot)}</span></div>
-    <div class="hint">提示：<b>${esc(s.hint)}</b><span class="badge b-${s.basis}">${esc(basis)}</span>${s.seen && s.seen.length ? `<span class="seen">往期出現：${s.seen.slice(0, 5).join('、')} 期</span>` : ''}</div>
+  const note = week && week.notes && week.notes[s.slot];
+  const extra = [
+    s.answer ? `${s.basis === 'video' ? '影片原文' : '表格原文'}：${esc(s.answer)}` : '',
+    s.seen && s.seen.length ? `往期出現：第 ${s.seen.slice(0, 5).join('、')} 期` : '',
+  ].filter(Boolean).map((t) => `<div class="note">${t}</div>`).join('');
+  return `<div class="slot" data-slot="${s.slot}">
+    ${slotHead(s.slot, `<span class="pts">+${slotPoints(s.slot)}</span><span class="hint">提示：<b>${esc(s.hint)}</b></span><span class="badge b-${s.basis}">${esc(basis)}</span>`)}
     <div class="chips">${shown.map(itemChip).join('') || '<span class="note">找不到對應道具</span>'}${rest > 0 ? `<button class="chip more" data-more="${s.slot}">還有 ${rest} 件</button>` : ''}</div>
     ${week && state.mode === 'full' ? dyeTag(dyeFor(week, s.slot)) : ''}
-    ${s.answer ? `<div class="note">${s.basis === 'video' ? '影片原文' : '表格原文'}：${esc(s.answer)}</div>` : ''}
+    ${note ? noteCard(note) : ''}${extra}
   </div>`;
+}
+
+// The whole week on one screen: per slot, the hint, the easiest matching item and the dye.
+function renderSummary(week) {
+  const slots = new Map(week.slots.map((s) => [s.slot, s]));
+  const dyes = new Map((week.dyes || []).map((d) => [d.slot, d]));
+  const guess = new Map((week.dye_guess || []).map((d) => [d.slot, d]));
+  const rows = Object.keys(SLOT_LABEL).filter((k) => slots.has(k) || dyes.has(k)).map((k) => {
+    const s = slots.get(k);
+    const ids = s ? bestItems(s) : [];
+    const gear = !s ? '<span class="note">不看裝備</span>'
+      : ids.length ? itemChip(ids[0]) + (ids.length > 1 ? `<span class="note">等 ${ids.length} 件</span>` : '')
+        : '<span class="note">找不到對應道具</span>';
+    const d = dyes.get(k);
+    const g = guess.get(k);
+    const dye = d ? dyeChip(d)
+      : g ? `<span class="chip unknown guess" title="往期同提示推測"><span class="sw" style="background:${esc((g.colors[0] && g.colors[0].hex) || 'transparent')}"></span>${esc(g.shade)}色系？</span>`
+        : '';
+    const hint = s ? `<span class="sum-hint">${esc(s.hint)}</span>` : '<span class="sum-hint note">只看染色</span>';
+    return `<div class="sum-row"><div class="sum-top"><span class="slot-name">${SLOT_LABEL[k]}</span>${s ? `<span class="pts">+${slotPoints(k)}</span>` : ''}${hint}</div>
+      <div class="sum-gear">${gear}</div><div class="sum-dye">${dye}</div></div>`;
+  }).join('');
+  const status = dyes.size ? '<span class="badge b-sheet">染色答案已公布</span>'
+    : guess.size ? '<span class="badge b-guess">染色未公布，「？」是往期推測</span>'
+      : '<span class="badge b-none">染色未公布</span>';
+  return `<div class="summary card"><div class="sum-head"><b>本週答案總覽</b>${status}</div>${rows}
+    <p class="note">裝備列出最好拿的一件，點一下看取得方式；完整清單在下方。</p></div>`;
 }
 
 function renderWeek() {
   const week = state.weeks.weeks.find((w) => String(w.period) === $('#week-select').value) || state.weeks.weeks[0];
   const latest = week.period === state.weeks.latest;
-  $('#week-head').innerHTML = `<div class="theme">${esc(week.theme)}</div>
-    <div class="meta">第 ${week.period} 期｜國服 ${week.date} 起的一週${latest ? '｜本期' : ''}</div>`;
+  $('#week-head').innerHTML = `<div class="meta">第 ${week.period} 期｜國服 ${week.date} 起的一週${latest ? '<span class="badge b-sheet">本期</span>' : ''}</div>
+    <div class="theme">${esc(week.theme)}</div>`;
+  $('#week-summary').innerHTML = renderSummary(week);
 
   if (state.mode === 'pass80') {
     const p = plan80(week);
@@ -236,13 +276,15 @@ function renderWeek() {
     $('#week-body').innerHTML = `<div class="callout">所有提示部位穿金牌裝備：基本分 + 金牌 = ${Math.min(100, max)} 分${max >= 100 ? '（理論上已滿分）' : `，還差 ${100 - max} 分`}。${dyeTip}</div>`
       + (hasDye ? '' : renderDyeGuess(week))
       + week.slots.map((s) => renderSlot(s, 0, week)).join('')
-      + (weapon ? `<div class="slot"><div class="label">武器</div><div class="hint">只看染色</div>${dyeTag(weapon)}</div>` : '')
+      + (weapon ? `<div class="slot">${slotHead('weapon', '<span class="hint">只看染色</span>')}${dyeTag(weapon)}</div>` : '')
       + (hasDye ? week.dyes.filter((d) => d.slot !== 'weapon' && !week.slots.some((s) => s.slot === d.slot))
-        .map((d) => `<div class="slot"><div class="label">${SLOT_LABEL[d.slot] || d.slot}</div><div class="hint">只看染色</div>${dyeTag(d)}</div>`).join('') : '');
+        .map((d) => `<div class="slot">${slotHead(d.slot, '<span class="hint">只看染色</span>')}${dyeTag(d)}</div>`).join('') : '');
   }
 
-  const notes = week.notes ? Object.entries(week.notes).filter(([, v]) => v) : [];
-  $('#week-notes').innerHTML = (notes.length ? `<h3>攻略組整理的取得方式</h3>${notes.map(([k, v]) => `<div class="card"><b>${esc(SLOT_LABEL[k] || k)}</b><pre>${esc(v)}</pre></div>`).join('')}` : '')
+  // Slots shown above carry their own notes; the rest go here.
+  const shownSlots = new Set([...document.querySelectorAll('#week-body .slot[data-slot]')].map((el) => el.dataset.slot));
+  const notes = week.notes ? Object.entries(week.notes).filter(([k, v]) => v && !shownSlots.has(k)) : [];
+  $('#week-notes').innerHTML = (notes.length ? `<h3>其他部位的取得方式</h3>${notes.map(([k, v]) => `<details class="card more-info"><summary><b>${esc(SLOT_LABEL[k] || k)}</b>（提示：${esc((week.slots.find((s) => s.slot === k) || {}).hint || '')}）</summary><pre>${esc(v)}</pre></details>`).join('')}` : '')
     + (week.video ? `<p class="note">資料來源：<a href="https://www.bilibili.com/video/${esc(week.video)}" target="_blank" rel="noopener">游玩C哩醬第 ${week.period} 期攻略影片</a></p>` : '');
 }
 
