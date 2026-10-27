@@ -381,6 +381,33 @@ def main():
         for d in w.get('dyes', []):
             d['note_tw'] = d['note'] if w['period'] < DYE_CHANGE_PERIOD else before.get(d['stain'], '')
 
+    # Before a week's dye answers come out, guess them from past weeks with the same
+    # hint in the same slot: the colour family repeats almost always (~98% in the
+    # data), the exact colour only about one time in five.
+    for w in weeks:
+        if w.get('dyes'):
+            continue
+        guess = []
+        for s in w['slots']:
+            past = [(p['period'], d) for p in weeks if p['period'] < w['period'] and p.get('dyes')
+                    and any(o['slot'] == s['slot'] and o['hint'] == s['hint'] for o in p['slots'])
+                    for d in p['dyes'] if d['slot'] == s['slot']]
+            if not past:
+                continue
+            shades = {}
+            for _, d in past:
+                shades[d['shade']] = shades.get(d['shade'], 0) + 1
+            shade = max(shades, key=shades.get)
+            colors, seen_c = [], set()
+            for period, d in past:                       # weeks are newest first
+                if d['shade'] == shade and d['color'] not in seen_c:
+                    seen_c.add(d['color'])
+                    colors.append({**d, 'period': period})
+            guess.append({'slot': s['slot'], 'hint': s['hint'], 'shade': shade,
+                          'hits': shades[shade], 'total': len(past), 'colors': colors[:3]})
+        if guess:
+            w['dye_guess'] = guess
+
     used = sorted({i for w in weeks for s in w['slots'] for i in s['items']})
     dye_items = {i for d in json.load(open(f'{data_dir}/dyes.json', encoding='utf-8'))
                  for i in (d.get('item'), d.get('item_tw')) if i}
