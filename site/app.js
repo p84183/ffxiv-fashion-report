@@ -180,6 +180,18 @@ function dyeTag(d) {
   return `<div class="dye">染色：${esc(d.shade)}色系 +1｜${dyeChip(d)} +2${note ? `<span class="note">（${esc(note)}）</span>` : ''}</div>`;
 }
 
+// Shown until the week's dye answers come out: per hinted slot, the colour family
+// past weeks with the same hint used, and their exact colours.
+function renderDyeGuess(week) {
+  const g = week.dye_guess;
+  if (!g || !g.length) return '';
+  const rows = g.map((d) => `<div class="dye"><b>${SLOT_LABEL[d.slot] || d.slot}</b>（提示：${esc(d.hint)}）
+    染 <b>${esc(d.shade)}色系</b> +1<span class="note">（往期同提示 ${d.hits}/${d.total} 次）</span>｜
+    精準色可能是 ${d.colors.map((c) => `${dyeChip(c)}<span class="note">第 ${c.period} 期</span>`).join(' ')}</div>`).join('');
+  return `<h3>染色推測</h3><p class="note">依往期同部位、同提示的染色答案推測，正式答案出來後會自動換掉。過去資料裡色系幾乎都一樣（約 98%），精準色只有約 2 成猜中，所以只建議當成 +1 的同色系來染。</p>
+    <div class="card plan guess">${rows}</div>`;
+}
+
 function renderSlot(s, limit, week) {
   const ids = bestItems(s);
   const shown = limit ? ids.slice(0, limit) : ids;
@@ -206,7 +218,7 @@ function renderWeek() {
     const dyePlans = planDye(week);
     const easy = dyePlans && dyePlans.length
       ? `<h3>最簡單：裝備 + 染色</h3><p class="note">染劑都能直接買到，下面依取得難易度挑好了；「任意可染色裝備」指該部位穿任何能染色的裝備即可。${isTW() ? '台港澳版用各色染劑，取得方式是國服 7.5 版之前的資訊，僅供參考。' : ''}</p>${dyePlans.map(renderDyePlan).join('')}`
-      : `<div class="callout">這期的染色答案還沒公布（攻略影片通常週五出），公布後這裡會出現「1 件裝備 + 染色」的簡易 80 分方案。</div>`;
+      : `<div class="callout">這期的染色答案還沒公布（攻略影片通常週五出），公布後這裡會出現「1 件裝備 + 染色」的簡易 80 分方案。</div>${renderDyeGuess(week)}`;
     $('#week-body').innerHTML = easy
       + (week.easy80 ? `<h3>攻略組的簡易 80 分</h3><div class="card"><pre>${esc(week.easy80)}</pre></div>` : '')
       + `<h3>不染色：2 件金牌裝備</h3><div class="callout">${ok
@@ -222,6 +234,7 @@ function renderWeek() {
       : '這期的染色答案還沒公布（攻略影片通常週五出），之後會自動更新；<a href="#" data-tab-link="rules">顏色與染劑對照</a>可以先查要用哪種染劑。';
     const weapon = dyeFor(week, 'weapon');
     $('#week-body').innerHTML = `<div class="callout">所有提示部位穿金牌裝備：基本分 + 金牌 = ${Math.min(100, max)} 分${max >= 100 ? '（理論上已滿分）' : `，還差 ${100 - max} 分`}。${dyeTip}</div>`
+      + (hasDye ? '' : renderDyeGuess(week))
       + week.slots.map((s) => renderSlot(s, 0, week)).join('')
       + (weapon ? `<div class="slot"><div class="label">武器</div><div class="hint">只看染色</div>${dyeTag(weapon)}</div>` : '')
       + (hasDye ? week.dyes.filter((d) => d.slot !== 'weapon' && !week.slots.some((s) => s.slot === d.slot))
