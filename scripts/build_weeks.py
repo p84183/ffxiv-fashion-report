@@ -235,7 +235,7 @@ def main():
     first = next((n for n, r in enumerate(theme_rows) if has_hints(r)), 0)
     hint_rows = theme_rows[first:]
     next_theme = text(hist[str(theme_rows[first - 1])].get('2')) if first else ''
-    latest = int(text(cur.get('1', {}).get('5')) or 0)
+    cur_period = int(text(cur.get('1', {}).get('5')) or 0)
 
     # Only the oldest rows carry a period number, and the current-week tab moves on to
     # the next period before the history tab gets its row, so count up from the bottom.
@@ -271,7 +271,7 @@ def main():
 
     # A new week shows up in the current-week tab first: per slot, a label row
     # ("头部防具") followed by "本期提示" with the hint.
-    if weeks and latest > weeks[0]['period']:
+    if weeks and cur_period > weeks[0]['period']:
         slots = []
         for r in range(len(cur) + 40):
             row = cur.get(str(r), {})
@@ -282,9 +282,11 @@ def main():
                 slots.append({'slot': key, 'hint': text(row.get('2')), 'answer': '', 'items': []})
         if slots:
             theme = next_theme or '主题未公布'
-            weeks.append({'period': latest, 'date': period_date(latest), 'theme': theme, 'slots': slots})
+            weeks.append({'period': cur_period, 'date': period_date(cur_period), 'theme': theme, 'slots': slots})
 
     weeks.sort(key=lambda w: -w['period'])
+    # Either tab can be updated first; the newer of the two is this week.
+    latest = max(cur_period, weeks[0]['period'] if weeks else 0)
 
     # Fill gaps from the weekly video: slots the sheet left empty or never listed,
     # plus each week's acquisition notes and dye guide.
@@ -352,7 +354,7 @@ def main():
     rules = text(cur.get('19', {}).get('9'))
     label_slot = {'身体防具': 'body', '头部防具': 'head', '手部防具': 'hands', '腿部防具': 'legs',
                   '脚部防具': 'feet', '耳坠防具': 'ears'}
-    if weeks and weeks[0]['period'] == latest and not weeks[0].get('notes'):
+    if weeks and weeks[0]['period'] == cur_period and not weeks[0].get('notes'):
         weeks[0]['notes'] = {label_slot.get(k, k): v for k, v in notes.items() if v}
 
     # The sheet is in Simplified Chinese; the site shows Traditional.

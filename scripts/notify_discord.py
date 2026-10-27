@@ -6,6 +6,7 @@ Sends once when a new week's hints appear (Tuesday) and once more when that
 week's dye answers arrive (Friday). <state.json> remembers what was sent.
 Does nothing when DISCORD_WEBHOOK_URL is unset.
 """
+import hashlib
 import json
 import math
 import os
@@ -66,9 +67,14 @@ def main():
 
     week = weeks['weeks'][0]
     has_dyes = bool(week.get('dyes'))
-    if state.get('period') == week['period'] and (state.get('dyes') or not has_dyes):
+    # A new week or newly arrived dye answers get a new message; anything else that
+    # changes later (theme, answers filled in) edits the message already sent.
+    same = state.get('period') == week['period']
+    edit = same and (state.get('dyes') or not has_dyes)
+    if edit and not state.get('id'):
         print(f'week {week["period"]} already sent')
         return
+    suffix = state.get('suffix', '') if edit else ('（染色答案更新）' if same else '')
 
     def best(slot):
         ids = sorted(slot['items'], key=lambda i: tw_ease(items.get(str(i))))
@@ -125,19 +131,31 @@ def main():
     payload = {
         'username': '時尚品鑑',
         'embeds': [{
-            'title': f'第 {week["period"]} 期｜{week["theme"]}' + ('（染色答案更新）' if state.get('period') == week['period'] else ''),
+            'title': f'第 {week["period"]} 期｜{week["theme"]}{suffix}',
             **({'url': link} if link else {}),
             'description': f'國服 {week["date"]} 起的一週｜染色名稱與取得方式為台港澳版',
             'color': 0x8A5A1E,
             'fields': fields,
         }],
     }
-    req = urllib.request.Request(url, data=json.dumps(payload).encode('utf-8'),
-                                 headers={'Content-Type': 'application/json', 'User-Agent': 'ffxiv-fashion-report'})
-    urllib.request.urlopen(req, timeout=30).read()
+    body = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+    digest = hashlib.sha256(body.encode('utf-8')).hexdigest()[:16]
+    if edit and state.get('hash') == digest:
+        print(f'week {week["period"]} already sent, unchanged')
+        return
+    base = url.split('?')[0]
+    if edit:
+        req = urllib.request.Request(f'{base}/messages/{state["id"]}', data=body.encode('utf-8'), method='PATCH',
+                                     headers={'Content-Type': 'application/json', 'User-Agent': 'ffxiv-fashion-report'})
+        urllib.request.urlopen(req, timeout=30).read()
+        msg_id = state['id']
+    else:
+        req = urllib.request.Request(f'{base}?wait=true', data=body.encode('utf-8'),
+                                     headers={'Content-Type': 'application/json', 'User-Agent': 'ffxiv-fashion-report'})
+        msg_id = json.loads(urllib.request.urlopen(req, timeout=30).read() or b'{}').get('id')
     with open(state_path, 'w', encoding='utf-8') as f:
-        json.dump({'period': week['period'], 'dyes': has_dyes}, f)
-    print(f'sent week {week["period"]} (dyes: {has_dyes})')
+        json.dump({'period': week['period'], 'dyes': has_dyes, 'id': msg_id, 'hash': digest, 'suffix': suffix}, f)
+    print(f'{"edited" if edit else "sent"} week {week["period"]} (dyes: {has_dyes})')
 
 
 if __name__ == '__main__':
