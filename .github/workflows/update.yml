@@ -41,7 +41,12 @@ jobs:
           for f in Stain StainTransient; do
             curl -fsSL -o /tmp/cn/$f.csv https://raw.githubusercontent.com/thewakingsands/ffxiv-datamining-cn/master/$f.csv
           done
-          python scripts/build_items.py /tmp/tc/libs/data/src/lib/json /tmp/cn site/data
+          # Last pre-7.5 data (global 7.45): the 繁中 server still sells the per-colour dyes.
+          mkdir -p /tmp/tc745
+          for f in shops recipes-per-item; do
+            curl -fsSL -o /tmp/tc745/$f.json https://raw.githubusercontent.com/ffxiv-teamcraft/ffxiv-teamcraft/f09c5c421c3f8829175fba9a9c852ac75a8888bc/libs/data/src/lib/json/$f.json
+          done
+          python scripts/build_items.py /tmp/tc/libs/data/src/lib/json /tmp/cn site/data /tmp/tc745
 
       - name: Fetch weekly videos (dye guide)
         continue-on-error: true   # bilibili may rate-limit; the cached data still builds
