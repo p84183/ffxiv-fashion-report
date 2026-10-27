@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """從 Teamcraft 與國服拆包資料產生裝備、染劑的名稱與取得方式對照表。
 
-用法: python3 scripts/build_items.py <teamcraft json 目錄> <國服 csv 目錄> <輸出目錄>
+用法: python3 scripts/build_items.py <teamcraft json 目錄> <國服 csv 目錄> <輸出目錄> [7.5 前 json 目錄]
 - teamcraft 目錄即 ffxiv-teamcraft repo 的 libs/data/src/lib/json（含 tw/、zh/、db/）
 - 國服 csv 目錄需含 thewakingsands/ffxiv-datamining-cn 的 Stain.csv、StainTransient.csv
+- 7.5 前 json 目錄放 7.45 版的 shops.json、recipes-per-item.json，補台港澳版各色染劑的商店與製作來源
 輸出 items.json（裝備與染劑道具）與 dyes.json（染色顏色 -> 所需染劑道具）。
 """
 import csv
@@ -17,6 +18,7 @@ from opencc import OpenCC
 TO_TW = OpenCC("s2tw").convert
 
 SRC, CN, OUT_DIR = sys.argv[1], sys.argv[2], sys.argv[3]
+OLD = sys.argv[4] if len(sys.argv) > 4 else None
 
 
 def load(name):
@@ -124,13 +126,22 @@ def add(iid, src):
         sources[iid].append(src)
 
 
-# 製作
-for iid, recipes in load("recipes-per-item.json").items():
-    for r in recipes:
-        add(iid, {"t": "craft", "job": pick(jobs.get(str(r["job"]), {})), "lv": r["lvl"]})
+def add_crafts(recipes_per_item, only=None):
+    for iid, recipes in recipes_per_item.items():
+        if only is None or iid in only:
+            for r in recipes:
+                add(iid, {"t": "craft", "job": pick(jobs.get(str(r["job"]), {})), "lv": r["lvl"]})
 
-# 商店（金幣商店 / 兌換商店 / 軍票）
-for shop in load("shops.json"):
+
+def add_shops(shops, only=None):
+    """金幣商店 / 兌換商店 / 軍票"""
+    for shop in shops:
+        if only is not None and not any(str(g["id"]) in only for tr in shop["trades"] for g in tr["items"]):
+            continue
+        add_shop(shop, only)
+
+
+def add_shop(shop, only):
     npc_list, seen = [], set()
     for n in shop["npcs"]:
         info = npc_info(n)
@@ -144,7 +155,12 @@ for shop in load("shops.json"):
         if shop["type"] == "GCShop":
             cost = [["軍票", c["amount"]] for c in tr["currencies"]]
         for got in tr["items"]:
-            add(got["id"], {"t": "shop", "npc": npc_list, "cost": cost})
+            if only is None or str(got["id"]) in only:
+                add(got["id"], {"t": "shop", "npc": npc_list, "cost": cost})
+
+
+add_crafts(load("recipes-per-item.json"))
+add_shops(load("shops.json"))
 
 # 副本
 for iid, ids in load("instance-sources.json").items():
@@ -198,6 +214,25 @@ for r in read_csv("Stain.csv"):
     dyes.append({"id": int(sid), "n": tw, "zh": name, "hex": f"#{color:06x}",
                  "shade": shade, "o": sub, "item": int(dye_item),
                  "item_tw": int(legacy) if legacy != "0" and old.get("tw") else None})
+
+# 7.5 dropped the per-colour dyes from shops and recipes, but the 繁中 server still sells
+# and crafts them, so take their sources from the last pre-7.5 data.
+legacy_dyes = {str(d["item_tw"]) for d in dyes if d["item_tw"]}
+if OLD:
+    with open(os.path.join(OLD, "recipes-per-item.json"), encoding="utf-8") as f:
+        add_crafts(json.load(f), legacy_dyes)
+    with open(os.path.join(OLD, "shops.json"), encoding="utf-8") as f:
+        add_shops(json.load(f), legacy_dyes)
+# The special dyes were never sold or crafted; the weekly guides list where they come from.
+for iid in legacy_dyes:
+    if sources.get(iid):
+        continue
+    en = items_db[iid]["name"].get("en") or ""
+    if en.startswith("General-purpose"):
+        add(iid, {"t": "venture"})
+        add(iid, {"t": "other", "name": "雇員的寶箱、商城、活動"})
+    elif item_patch.get(iid, 0) >= 101:          # 7.2+ metallics
+        add(iid, {"t": "other", "name": "宇宙探索"})
 
 # ---- 輸出 ----
 out = {}

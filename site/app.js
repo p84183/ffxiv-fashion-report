@@ -14,7 +14,7 @@ const BASIS = {
 };
 const SRC_KIND = {
   shop: '商店', craft: '製作', inst: '副本', quest: '任務', drop: '掉落',
-  venture: '雇員探險', mog: '商城', ach: '成就',
+  venture: '雇員探險', mog: '商城', ach: '成就', other: '其他',
 };
 
 const $ = (s) => document.querySelector(s);
@@ -72,7 +72,7 @@ function srcText(s) {
       return `${where}${more}${cost ? `｜${cost}` : ''}`;
     }
     case 'craft': return `${s.job} Lv${s.lv}`;
-    case 'inst': case 'quest': case 'drop': case 'ach': return s.name || '';
+    case 'inst': case 'quest': case 'drop': case 'ach': case 'other': return s.name || '';
     case 'mog': return s.price ? `$${s.price}` : '';
     default: return '';
   }
@@ -94,7 +94,8 @@ function itemChip(id) {
 function showItem(id) {
   const it = state.items[id] || (state.allItems && state.allItems[id]);
   if (!it) return;
-  const src = (it.src || []).map((s) => `<li><span class="kind">${SRC_KIND[s.t] || s.t}</span>${esc(srcText(s))}</li>`).join('');
+  // Easiest first, same order as the rest of the site.
+  const src = [...(it.src || [])].sort((a, b) => ease({ src: [a] }) - ease({ src: [b] })).map((s) => `<li><span class="kind">${SRC_KIND[s.t] || s.t}</span>${esc(srcText(s))}</li>`).join('');
   const alt = [it.zh && it.zh !== it.n ? it.zh : '', it.en].filter(Boolean).join('／');
   const el = $('#detail');
   el.innerHTML = `<div class="inner"><button class="close">關閉</button>
@@ -131,9 +132,7 @@ function plan80(week) {
 function planDye(week) {
   if (!week.dyes || !week.dyes.length) return null;
   const base = week.slots.some((s) => ACCESSORY.has(s.slot)) ? 70 : 68;
-  // On TW the per-colour dyes' shop data is gone from the item database, so rank them
-  // by the CN item (same vendors before 7.5).
-  const dyes = [...week.dyes].sort((a, b) => ease(getItem(a.item)) - ease(getItem(b.item)));
+  const dyes = [...week.dyes].sort((a, b) => ease(getItem(dyeItem(a))) - ease(getItem(dyeItem(b))));
   const gear = week.slots.filter((s) => s.items.length)
     .sort((a, b) => itemEase(bestItems(a)[0]) - itemEase(bestItems(b)[0]))[0];
   const plans = [];

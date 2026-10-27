@@ -19,7 +19,7 @@ SLOT_LABEL = {
 }
 ACCESSORY = {'ears', 'neck', 'wrist', 'ringR', 'ringL'}
 SRC_KIND = {'shop': '商店', 'craft': '製作', 'inst': '副本', 'quest': '任務', 'drop': '掉落',
-            'venture': '雇員探險', 'mog': '商城', 'ach': '成就'}
+            'venture': '雇員探險', 'mog': '商城', 'ach': '成就', 'other': '其他'}
 
 
 def ease(item):
