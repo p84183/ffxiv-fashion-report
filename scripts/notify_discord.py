@@ -104,7 +104,10 @@ def main():
             chosen = ([d for d in dyes if d['slot'] != gear['slot']] + [d for d in dyes if d['slot'] == gear['slot']])[:need]
             if len(chosen) == need:
                 lines = [f'**{SLOT_LABEL[gear["slot"]]}**（{gear["hint"]}）穿 {best(gear)["n"]} — {how(best(gear))}']
-                lines += [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}** 任意可染色裝備染 {d.get("tw") or d["color"]}（{d.get("note_tw") or "取得方式不明"}）' for d in chosen]
+                # Same warning as the site: ease() 10 and up means no gil shop sells it.
+                hard = lambda d: ease(items.get(str(d.get('item_tw') or d['item']))) >= 10
+                lines += [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}** 任意可染色裝備染 {d.get("tw") or d["color"]}（{d.get("note_tw") or "取得方式不明"}）'
+                          + ('⚠ 非金幣商店' if hard(d) else '') for d in chosen]
                 fields.append({'name': f'最簡單 80 分：1 件裝備 + {need} 個染色（{" + ".join([str(base), str(pts(gear))] + ["2"] * need)} = {base + pts(gear) + 2 * need} 分）',
                                'value': '\n'.join(lines)[:1024]})
                 has_plan = True
