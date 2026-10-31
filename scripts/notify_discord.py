@@ -81,31 +81,35 @@ def main():
         return items.get(str(ids[0])) if ids else None
 
     base = 70 if any(s['slot'] in ACCESSORY for s in week['slots']) else 68
-    usable = sorted((s for s in week['slots'] if s['items']), key=lambda s: tw_ease(best(s)))
+    pts = lambda s: 6 if s['slot'] in ACCESSORY else 8
+    # Same order as plan80() in site/app.js: easiest first, armour (+8) before accessories on ties.
+    usable = sorted((s for s in week['slots'] if s['items']), key=lambda s: (tw_ease(best(s)), -pts(s)))
     pick, score = [], base
     for s in usable:
         if score >= 80:
             break
         pick.append(s)
-        score += 6 if s['slot'] in ACCESSORY else 8
+        score += pts(s)
 
     fields = []
     if has_dyes:
-        # Easiest 80: one gold piece plus exact dyes (+2 each), as on the site.
-        pts = lambda s: 6 if s['slot'] in ACCESSORY else 8
-        dyes = sorted(week['dyes'], key=lambda d: ease(items.get(str(d['item']))))
-        gear = usable[0] if usable else None
+        # Easiest 80: one gold piece plus exact dyes (+2 each), as planDye() in site/app.js.
+        # Rank dyes by the 繁中 server's per-colour dye: the CN 7.5 dye item is the same
+        # for most colours, so ranking by it just picked slots in order.
+        dyes = sorted(week['dyes'], key=lambda d: ease(items.get(str(d.get('item_tw') or d['item']))))
+        gear = min((s for s in week['slots'] if s['items']), key=lambda s: tw_ease(best(s)), default=None)
         if gear:
             need = max(0, math.ceil((80 - base - pts(gear)) / 2))
             chosen = ([d for d in dyes if d['slot'] != gear['slot']] + [d for d in dyes if d['slot'] == gear['slot']])[:need]
             if len(chosen) == need:
                 lines = [f'**{SLOT_LABEL[gear["slot"]]}**（{gear["hint"]}）穿 {best(gear)["n"]} — {how(best(gear))}']
                 lines += [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}** 任意可染色裝備染 {d.get("tw") or d["color"]}（{d.get("note_tw") or "取得方式不明"}）' for d in chosen]
-                fields.append({'name': f'最簡單 80 分：1 件裝備 + {need} 個染色（{base} + {pts(gear)} + {2 * need} = {base + pts(gear) + 2 * need} 分）',
+                fields.append({'name': f'最簡單 80 分：1 件裝備 + {need} 個染色（{" + ".join([str(base), str(pts(gear))] + ["2"] * need)} = {base + pts(gear) + 2 * need} 分）',
                                'value': '\n'.join(lines)[:1024]})
 
     lines80 = [f'**{SLOT_LABEL[s["slot"]]}**（{s["hint"]}）：{best(s)["n"]} — {how(best(s))}' for s in pick]
-    fields.append({'name': f'不染色 80 分：2 件金牌（{base} + 金牌 = {score} 分）', 'value': '\n'.join(lines80) or '尚無資料'})
+    fields.append({'name': f'不染色 80 分：{len(pick)} 件金牌（{" + ".join([str(base)] + [str(pts(s)) for s in pick])} = {score} 分）',
+                   'value': '\n'.join(lines80) or '尚無資料'})
 
     full = []
     for s in week['slots']:
