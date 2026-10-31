@@ -166,7 +166,10 @@ function renderDyePlan(p) {
     const id = bestItems(p.gear)[0];
     return `<div class="dye"><b>${SLOT_LABEL[p.gear.slot]}</b>（提示：${esc(p.gear.hint)}）穿 ${itemChip(id)}</div>`;
   })() : '';
-  return `<div class="card plan"><div class="plan-head">${head}</div>${gear}${p.dyes.map(dyeLine).join('')}</div>`;
+  // ease() below 10 means a gil shop sells it; say so when the plan needs anything harder.
+  const hard = p.dyes.filter((d) => ease(getItem(dyeItem(d))) >= 10).map(dyeName);
+  const warn = hard.length ? `<div class="note warn">注意：${[...new Set(hard)].map(esc).join('、')}不是金幣商店買得到的，取得方式見各行。</div>` : '';
+  return `<div class="card plan"><div class="plan-head">${head}</div>${warn}${gear}${p.dyes.map(dyeLine).join('')}</div>`;
 }
 
 function dyeFor(week, slot) {
@@ -262,7 +265,7 @@ function renderWeek() {
     const ok = p.score >= 80;
     const dyePlans = planDye(week);
     const easy = dyePlans && dyePlans.length
-      ? `<h3>最簡單：裝備 + 染色</h3><p class="note">染劑都能直接買到，下面依取得難易度挑好了；「任意可染色裝備」指該部位穿任何能染色的裝備即可。${isTW() ? '台港澳版用各色染劑，取得方式是國服 7.5 版之前的資訊，僅供參考。' : ''}</p>${dyePlans.map(renderDyePlan).join('')}`
+      ? `<h3>最簡單：裝備 + 染色</h3><p class="note">染劑已依取得難易度挑好：金幣商店買得到的優先，其次是生產製作，雇員、商城、宇宙探索等排最後；不是商店買得到的會另外標出。「任意可染色裝備」指該部位穿任何能染色的裝備即可。${isTW() ? '台港澳版用各色染劑，取得方式是國服 7.5 版之前的資訊，僅供參考。' : ''}</p>${dyePlans.map(renderDyePlan).join('')}`
       : `<div class="callout">這期的染色答案還沒公布（攻略影片通常週五出），公布後這裡會出現「1 件裝備 + 染色」的簡易 80 分方案。</div>${renderDyeGuess(week)}`;
     // The guide's own 80-point tip says the same thing as the plan above, so keep it folded.
     $('#week-body').innerHTML = easy
