@@ -10,11 +10,10 @@ on:
         type: boolean
         default: false
   schedule:
-    # New hints land Tuesday; the dye guide comment usually comes Friday but can slip
-    # to Saturday or later, and GitHub often starts scheduled runs hours late, so
-    # check every 4 hours on those days. Runs with nothing new commit nothing.
-    - cron: '17 */4 * * 2,5,6,0'
-    - cron: '17 12 * * 3,4'
+    # Every 12 hours until this week's dye answers are in and announced (they usually
+    # come Friday but can slip to Saturday or later); after that the runs stop at the
+    # gate job until the next weekly reset. Runs with nothing new commit nothing.
+    - cron: '17 0,12 * * *'
     - cron: '41 9 * * 2'     # Tuesdays (after the weekly reset): also refresh item data
 
 permissions:
@@ -25,7 +24,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      done: ${{ steps.check.outputs.done }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            site/data/weeks.json
+            data/discord-state.json
+          sparse-checkout-cone-mode: false
+      - id: check
+        # Only the twice-daily runs skip; manual runs and the Tuesday item rebuild always go.
+        if: github.event.schedule == '17 0,12 * * *'
+        run: python3 scripts/week_done.py site/data data/discord-state.json >> "$GITHUB_OUTPUT"
+
   build:
+    needs: gate
+    if: needs.gate.outputs.done != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
