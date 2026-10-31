@@ -110,6 +110,13 @@ def expand(token):
 
 
 def match_token(token, names):
+    # Some names carry a bracket themselves (金狼之手【钢】 vs 金狼之手): an exact
+    # match on the full token wins before brackets are stripped as notes.
+    raw = token.strip('/ ，,、')
+    if BRACKETS.search(raw) and '/' not in raw:
+        exact = find(names, re.escape(raw))
+        if exact:
+            return exact
     token = BRACKETS.sub('', token).strip('/ ，,、')
     if not token or len(token) < 2:
         return []
