@@ -92,6 +92,7 @@ def main():
         score += pts(s)
 
     fields = []
+    has_plan = False
     if has_dyes:
         # Easiest 80: one gold piece plus exact dyes (+2 each), as planDye() in site/app.js.
         # Rank dyes by the 繁中 server's per-colour dye: the CN 7.5 dye item is the same
@@ -106,6 +107,7 @@ def main():
                 lines += [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}** 任意可染色裝備染 {d.get("tw") or d["color"]}（{d.get("note_tw") or "取得方式不明"}）' for d in chosen]
                 fields.append({'name': f'最簡單 80 分：1 件裝備 + {need} 個染色（{" + ".join([str(base), str(pts(gear))] + ["2"] * need)} = {base + pts(gear) + 2 * need} 分）',
                                'value': '\n'.join(lines)[:1024]})
+                has_plan = True
 
     lines80 = [f'**{SLOT_LABEL[s["slot"]]}**（{s["hint"]}）：{best(s)["n"]} — {how(best(s))}' for s in pick]
     fields.append({'name': f'不染色 80 分：{len(pick)} 件金牌（{" + ".join([str(base)] + [str(pts(s)) for s in pick])} = {score} 分）',
@@ -118,7 +120,7 @@ def main():
         full.append(f'**{SLOT_LABEL[s["slot"]]}**（{s["hint"]}）：{"、".join(names) or "尚無資料"}{more}')
     fields.append({'name': '滿分搭配：各部位金牌裝備', 'value': '\n'.join(full)[:1024]})
 
-    if week.get('easy80'):
+    if week.get('easy80') and not has_plan:  # otherwise it repeats the 最簡單 80 分 field
         fields.append({'name': '攻略組的簡易 80 分', 'value': week['easy80'][:1024]})
     if has_dyes:
         dyes = [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}**：{d["shade"]}系 +1／{d.get("tw") or d["color"]} +2' for d in week['dyes']]
