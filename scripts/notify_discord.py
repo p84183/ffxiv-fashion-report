@@ -126,7 +126,7 @@ def main():
         dyes = [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}**：{d["shade"]}系 +1／{d.get("tw") or d["color"]} +2' for d in week['dyes']]
         fields.append({'name': '染色答案', 'value': '\n'.join(dyes)[:1024]})
     else:
-        fields.append({'name': '染色答案', 'value': '尚未公布（通常週五出），出來後會再通知一次'})
+        fields.append({'name': '染色答案', 'value': '尚未公布（通常週五至週六出），出來後會再通知一次'})
         if week.get('dye_guess'):
             guess = [f'**{SLOT_LABEL.get(g["slot"], g["slot"])}**（{g["hint"]}）：{g["shade"]}系 +1'
                      f'（往期 {g["hits"]}/{g["total"]}）'
