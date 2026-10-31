@@ -22,7 +22,7 @@
 ## 部署與自動更新
 
 - Cloudflare Pages 連結這個 repo（建置指令留空，輸出目錄 `site`，正式分支為 repo 的預設分支），每次 push 都會自動部署。
-- `.github/workflows/update.yml` 週二到週六每天重抓表格與 B 站攻略、重建資料，有變動就 commit，Cloudflare 隨之重新部署；每週二另外重建道具資料。
+- `.github/workflows/update.yml` 每 12 小時重抓表格與 B 站攻略、重建資料（該週染色答案出來並通知後就停，等下週二換期再開始），有變動就 commit，Cloudflare 隨之重新部署；每週二另外重建道具資料。
 - Discord 通知：在 repo 的 Settings → Secrets and variables → Actions 新增 secret `DISCORD_WEBHOOK_URL`（頻道的 Webhook 網址），可另加 variable `SITE_URL`（網站網址）。新一期提示出來時通知一次，染色答案出來時再通知一次。
 
 ## 本機建置
