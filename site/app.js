@@ -264,8 +264,9 @@ function renderWeek() {
     const easy = dyePlans && dyePlans.length
       ? `<h3>最簡單：裝備 + 染色</h3><p class="note">染劑都能直接買到，下面依取得難易度挑好了；「任意可染色裝備」指該部位穿任何能染色的裝備即可。${isTW() ? '台港澳版用各色染劑，取得方式是國服 7.5 版之前的資訊，僅供參考。' : ''}</p>${dyePlans.map(renderDyePlan).join('')}`
       : `<div class="callout">這期的染色答案還沒公布（攻略影片通常週五出），公布後這裡會出現「1 件裝備 + 染色」的簡易 80 分方案。</div>${renderDyeGuess(week)}`;
+    // The guide's own 80-point tip says the same thing as the plan above, so keep it folded.
     $('#week-body').innerHTML = easy
-      + (week.easy80 ? `<h3>攻略組的簡易 80 分</h3><div class="card"><pre>${esc(week.easy80)}</pre></div>` : '')
+      + (week.easy80 ? `<details class="more-info"><summary>攻略組原文</summary><pre>${esc(week.easy80)}</pre></details>` : '')
       + `<h3>不染色：2 件金牌裝備</h3><div class="callout">${ok
       ? `穿上下面 ${p.pick.length} 個部位的任一件裝備即可：基本分 ${p.base} + ${p.pick.map((s) => slotPoints(s.slot)).join(' + ')} = <b>${p.score} 分</b>。已依取得難易度排序，前面的最好拿。`
       : `目前能對應到道具的部位不夠 80 分（${p.score} 分），請改用上面的染色方案。`}</div>`
