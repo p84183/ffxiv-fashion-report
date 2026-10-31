@@ -15,7 +15,17 @@ const BASIS = {
 const SRC_KIND = {
   shop: '商店', craft: '製作', inst: '副本', quest: '任務', drop: '掉落',
   venture: '雇員探險', mog: '商城', ach: '成就', other: '其他',
+  trade: '兌換', reclaim: '補領',
 };
+// These NPCs only sell back items you already earned from a quest or achievement,
+// so their 100-gil price says nothing about how hard the item is to get.
+const RECLAIM = new Set(['失物管理人', '報酬管理人', '古董商']);
+// A shop entry is a 兌換 (currency/token exchange) unless it takes only gil.
+function srcKind(s) {
+  if (s.t !== 'shop') return s.t;
+  if ((s.npc || []).length && s.npc.every((n) => RECLAIM.has(n[0]))) return 'reclaim';
+  return (s.cost || []).every((c) => c[0] === '金幣') ? 'shop' : 'trade';
+}
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -49,10 +59,11 @@ function ease(item) {
   let best = 99;
   for (const s of item.src) {
     let v = 50;
-    if (s.t === 'shop') {
-      const gil = (s.cost || []).every((c) => c[0] === '金幣');
-      v = gil ? 1 + Math.min(9, Math.log10(1 + ((s.cost && s.cost[0] && s.cost[0][1]) || 0))) / 10 : 20;
-    } else if (s.t === 'craft') v = 10;
+    const k = srcKind(s);
+    if (k === 'shop') v = 1 + Math.min(9, Math.log10(1 + ((s.cost && s.cost[0] && s.cost[0][1]) || 0))) / 10;
+    else if (k === 'trade') v = 20;
+    else if (k === 'reclaim') v = 35;
+    else if (s.t === 'craft') v = 10;
     else if (s.t === 'quest' || s.t === 'venture') v = 25;
     else if (s.t === 'inst' || s.t === 'drop') v = 30;
     else if (s.t === 'ach') v = 40;
@@ -80,7 +91,7 @@ function srcText(s) {
 
 function srcShort(item) {
   if (!item || !item.src || !item.src.length) return '取得方式不明';
-  const kinds = [...new Set(item.src.map((s) => SRC_KIND[s.t] || s.t))];
+  const kinds = [...new Set([...item.src].sort((a, b) => ease({ src: [a] }) - ease({ src: [b] })).map((s) => SRC_KIND[srcKind(s)] || s.t))];
   return kinds.join('・');
 }
 
@@ -95,7 +106,7 @@ function showItem(id) {
   const it = state.items[id] || (state.allItems && state.allItems[id]);
   if (!it) return;
   // Easiest first, same order as the rest of the site.
-  const src = [...(it.src || [])].sort((a, b) => ease({ src: [a] }) - ease({ src: [b] })).map((s) => `<li><span class="kind">${SRC_KIND[s.t] || s.t}</span>${esc(srcText(s))}</li>`).join('');
+  const src = [...(it.src || [])].sort((a, b) => ease({ src: [a] }) - ease({ src: [b] })).map((s) => `<li><span class="kind">${SRC_KIND[srcKind(s)] || s.t}</span>${esc(srcText(s))}${srcKind(s) === 'reclaim' ? '（需先從任務、成就等拿過）' : ''}</li>`).join('');
   const alt = [it.zh && it.zh !== it.n ? it.zh : '', it.en].filter(Boolean).join('／');
   const el = $('#detail');
   el.innerHTML = `<div class="inner"><button class="close">關閉</button>

@@ -22,6 +22,7 @@ import sys
 from opencc import OpenCC
 
 TO_TW = OpenCC('s2tw').convert
+TO_CN = OpenCC('tw2s').convert
 
 SLOTS = [
     # sheet column, key, item-db slot
@@ -70,7 +71,9 @@ def load_items(path):
     items = json.load(open(path, encoding='utf-8'))
     by_slot = {}
     for iid, it in items.items():
-        name = it.get('zh')
+        # ~1,600 older items have no 简中 name in the data; without a fallback an answer
+        # like 棉布腿套 only substring-matched 以太棉布腿套 (week 455).
+        name = it.get('zh') or (TO_CN(it['n']) if it.get('n') else None)
         if name and it.get('s'):
             by_slot.setdefault(it['s'], []).append((name, int(iid)))
     return items, by_slot

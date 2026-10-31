@@ -19,17 +19,30 @@ SLOT_LABEL = {
 }
 ACCESSORY = {'ears', 'neck', 'wrist', 'ringR', 'ringL'}
 SRC_KIND = {'shop': '商店', 'craft': '製作', 'inst': '副本', 'quest': '任務', 'drop': '掉落',
-            'venture': '雇員探險', 'mog': '商城', 'ach': '成就', 'other': '其他'}
+            'venture': '雇員探險', 'mog': '商城', 'ach': '成就', 'other': '其他',
+            'trade': '兌換', 'reclaim': '補領'}
+# Same as site/app.js: these NPCs only sell back items already earned elsewhere.
+RECLAIM = {'失物管理人', '報酬管理人', '古董商'}
+
+
+def src_kind(s):
+    if s['t'] != 'shop':
+        return s['t']
+    if s.get('npc') and all(n[0] in RECLAIM for n in s['npc']):
+        return 'reclaim'
+    return 'shop' if all(c[0] == '金幣' for c in s.get('cost') or []) else 'trade'
 
 
 def ease(item):
     """Same ranking as site/app.js: gil shops, crafting, then everything harder."""
     best = 99
     for s in (item or {}).get('src', []):
-        if s['t'] == 'shop':
+        k = src_kind(s)
+        if k == 'shop':
             cost = s.get('cost') or []
-            gil = all(c[0] == '金幣' for c in cost)
-            v = 1 + min(9, math.log10(1 + (cost[0][1] if cost else 0))) / 10 if gil else 20
+            v = 1 + min(9, math.log10(1 + (cost[0][1] if cost else 0))) / 10
+        elif k in ('trade', 'reclaim'):
+            v = 20 if k == 'trade' else 35
         else:
             v = {'craft': 10, 'quest': 25, 'venture': 25, 'inst': 30, 'drop': 30, 'ach': 40, 'mog': 45}.get(s['t'], 50)
         best = min(best, v)
@@ -47,7 +60,9 @@ def how(item):
             npc = (s.get('npc') or [[]])[0]
             cost = '、'.join(f'{c[0]}×{c[1]:,}' for c in s.get('cost') or [])
             where = f'{npc[0]}（{npc[1]}）' if len(npc) > 1 else (npc[0] if npc else '')
-            return f'商店 {where} {cost}'.strip()
+            label = SRC_KIND[src_kind(s)]
+            tail = '（需先從任務、成就等拿過）' if src_kind(s) == 'reclaim' else ''
+            return f'{label} {where} {cost}'.strip() + tail
         if s['t'] == 'craft':
             return f'製作 {s["job"]} Lv{s["lv"]}'
         return f'{SRC_KIND.get(s["t"], s["t"])} {s.get("name", "")}'.strip()
