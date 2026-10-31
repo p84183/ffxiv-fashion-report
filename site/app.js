@@ -166,7 +166,10 @@ function renderDyePlan(p) {
     const id = bestItems(p.gear)[0];
     return `<div class="dye"><b>${SLOT_LABEL[p.gear.slot]}</b>（提示：${esc(p.gear.hint)}）穿 ${itemChip(id)}</div>`;
   })() : '';
-  return `<div class="card plan"><div class="plan-head">${head}</div>${gear}${p.dyes.map(dyeLine).join('')}</div>`;
+  // ease() below 10 means a gil shop sells it; say so when the plan needs anything harder.
+  const hard = p.dyes.filter((d) => ease(getItem(dyeItem(d))) >= 10).map(dyeName);
+  const warn = hard.length ? `<div class="note warn">注意：${[...new Set(hard)].map(esc).join('、')}不是金幣商店買得到的，取得方式見各行。</div>` : '';
+  return `<div class="card plan"><div class="plan-head">${head}</div>${warn}${gear}${p.dyes.map(dyeLine).join('')}</div>`;
 }
 
 function dyeFor(week, slot) {
@@ -191,7 +194,7 @@ function renderDyeGuess(week) {
   const famRow = fams.length
     ? `<div class="dye"><b>各色系本期精準色</b> ${fams.map((c) => `<span class="fam"><span class="note">${esc(c.shade)}</span>${dyeChip(c)}</span>`).join(' ')}</div>`
     : '';
-  return `<h3>染色推測</h3><p class="note">色系依往期同部位、同提示推測（約 98% 相同）。精準色是遊戲每週照固定順序輪替，同一週同色系的部位都染同一色，依此從上一期往後推算${chk && chk.total ? `，第 ${chk.from} 期起回測 ${chk.hits}/${chk.total} 命中` : ''}。依國服資料推算，台港澳服尚未驗證；正式答案出來後會自動換掉。</p>
+  return `<h3>染色推測</h3><p class="note">色系依往期同部位、同提示推測（約 98% 相同）。精準色是遊戲每週照固定順序輪替，同一週同色系的部位都染同一色，依此從上一期往後推算${chk && chk.total ? `，第 ${chk.from} 期起回測 ${chk.hits}/${chk.total} 命中` : ''}。依國服資料推算，台港澳服尚未驗證${week.period === state.weeks.latest ? '；正式答案出來後會自動換掉' : ''}。</p>
     <div class="card plan guess">${rows}${famRow}</div>`;
 }
 
@@ -244,8 +247,7 @@ function renderSummary(week) {
       <div class="sum-gear">${gear}</div><div class="sum-dye">${dye}</div></div>`;
   }).join('');
   const status = dyes.size ? '<span class="badge b-sheet">染色答案已公布</span>'
-    : guess.size ? '<span class="badge b-guess">染色未公布，「？」是推算</span>'
-      : '<span class="badge b-none">染色未公布</span>';
+    : `<span class="badge ${guess.size ? 'b-guess' : 'b-none'}">${week.period === state.weeks.latest ? '染色未公布' : '沒有染色資料'}${guess.size ? '，「？」是推算' : ''}</span>`;
   return `<div class="summary card"><div class="sum-head"><b>本週答案總覽</b>${status}</div>${rows}
     <p class="note">裝備列出最好拿的一件，點一下看取得方式；完整清單在下方。</p></div>`;
 }
@@ -253,6 +255,10 @@ function renderSummary(week) {
 function renderWeek() {
   const week = state.weeks.weeks.find((w) => String(w.period) === $('#week-select').value) || state.weeks.weeks[0];
   const latest = week.period === state.weeks.latest;
+  // Old weeks without dye answers never got them into the sheet; only the newest week is still waiting.
+  const noDyes = latest
+    ? '這期的染色答案還沒公布（攻略影片通常週五至週六出），公布後會自動更新。'
+    : '這期的表格沒有染色答案資料。';
   $('#week-head').innerHTML = `<div class="meta">第 ${week.period} 期｜國服 ${week.date} 起的一週${latest ? '<span class="badge b-sheet">本期</span>' : ''}</div>
     <div class="theme">${esc(week.theme)}</div>`;
   $('#week-summary').innerHTML = renderSummary(week);
@@ -261,9 +267,15 @@ function renderWeek() {
     const p = plan80(week);
     const ok = p.score >= 80;
     const dyePlans = planDye(week);
+    // The dye-only plan needs more dyes, often hard-to-get ones, so it stays folded below the main plan.
+    const main = (dyePlans || []).filter((x) => x.gear);
+    const alt = (dyePlans || []).filter((x) => !x.gear);
+    const altHtml = alt.length ? `<details class="more-info"><summary>另一種：不穿金牌裝備、全靠染色（要的染劑較多，常有較難取得的）</summary>${alt.map(renderDyePlan).join('')}</details>` : '';
     const easy = dyePlans && dyePlans.length
-      ? `<h3>最簡單：裝備 + 染色</h3><p class="note">染劑都能直接買到，下面依取得難易度挑好了；「任意可染色裝備」指該部位穿任何能染色的裝備即可。${isTW() ? '台港澳版用各色染劑，取得方式是國服 7.5 版之前的資訊，僅供參考。' : ''}</p>${dyePlans.map(renderDyePlan).join('')}`
-      : `<div class="callout">這期的染色答案還沒公布（攻略影片通常週五出），公布後這裡會出現「1 件裝備 + 染色」的簡易 80 分方案。</div>${renderDyeGuess(week)}`;
+      ? `<h3>最簡單：裝備 + 染色</h3><p class="note">染劑依取得難易度挑選：金幣商店買得到的優先，其次是生產製作，雇員、商城、宇宙探索等排最後；不是金幣商店買得到的會另外標出。「任意可染色裝備」指該部位穿任何能染色的裝備即可。${isTW() ? '台港澳版用各色染劑，取得方式是國服 7.5 版之前的資訊，僅供參考。' : ''}</p>${main.map(renderDyePlan).join('')}${altHtml}`
+      : week.dyes && week.dyes.length
+        ? `<div class="callout">這期只有 ${week.dyes.length} 個部位有染色答案（${week.dyes.map((d) => `${SLOT_LABEL[d.slot] || d.slot} ${esc(dyeName(d))}`).join('、')}），不夠湊出「裝備 + 染色」的 80 分，請用下面的不染色方案。</div>`
+        : `<div class="callout">${noDyes}${latest ? '公布後這裡會出現「1 件裝備 + 染色」的簡易 80 分方案。' : ''}</div>${renderDyeGuess(week)}`;
     // The guide's own 80-point tip says the same thing as the plan above, so keep it folded.
     $('#week-body').innerHTML = easy
       + (week.easy80 ? `<details class="more-info"><summary>攻略組原文</summary><pre>${esc(week.easy80)}</pre></details>` : '')
@@ -272,14 +284,18 @@ function renderWeek() {
       : `目前能對應到道具的部位不夠 80 分（${p.score} 分），請改用上面的染色方案。`}</div>`
       + p.pick.map((s) => renderSlot(s, 4, week)).join('');
   } else {
+    // Only slots with a known matching item can actually be filled with gold gear.
+    const missing = week.slots.filter((s) => !s.items.length).map((s) => SLOT_LABEL[s.slot] || s.slot);
     const max = (week.slots.some((s) => ACCESSORY.has(s.slot)) ? 70 : 68)
-      + week.slots.reduce((n, s) => n + slotPoints(s.slot), 0);
+      + week.slots.filter((s) => s.items.length).reduce((n, s) => n + slotPoints(s.slot), 0);
     const hasDye = week.dyes && week.dyes.length;
-    const dyeTip = hasDye
-      ? '每個部位的染色答案列在裝備下方，照著染（精準染色 +2、同色系 +1）可以補足分數、保險拿滿分。'
-      : '這期的染色答案還沒公布（攻略影片通常週五出），之後會自動更新；<a href="#" data-tab-link="rules">顏色與染劑對照</a>可以先查要用哪種染劑。';
+    const dyeTip = !hasDye
+      ? `${noDyes}<a href="#" data-tab-link="rules">顏色與染劑對照</a>可以查各色系用哪種染劑。`
+      : max >= 100
+        ? '每個部位的染色答案列在裝備下方，照著染（精準染色 +2、同色系 +1）可以當保險，萬一有部位沒穿到金牌也能補回分數。'
+        : `每個部位的染色答案列在裝備下方，照著染（精準染色 +2、同色系 +1）全部精準染色可再加 ${2 * week.dyes.length} 分，最多 ${Math.min(100, max + 2 * week.dyes.length)} 分。`;
     const weapon = dyeFor(week, 'weapon');
-    $('#week-body').innerHTML = `<div class="callout">所有提示部位穿金牌裝備：基本分 + 金牌 = ${Math.min(100, max)} 分${max >= 100 ? '（理論上已滿分）' : `，還差 ${100 - max} 分`}。${dyeTip}</div>`
+    $('#week-body').innerHTML = `<div class="callout">${missing.length ? `${missing.join('、')}還沒有對應的道具資料；其他` : '所有'}提示部位穿金牌裝備：基本分 + 金牌 = ${Math.min(100, max)} 分${max >= 100 ? '（理論上已滿分）' : `，還差 ${100 - max} 分`}。${dyeTip}</div>`
       + (hasDye ? '' : renderDyeGuess(week))
       + week.slots.map((s) => renderSlot(s, 0, week)).join('')
       + (weapon ? `<div class="slot">${slotHead('weapon', '<span class="hint">只看染色</span>')}${dyeTag(weapon)}</div>` : '')

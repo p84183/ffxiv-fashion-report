@@ -152,3 +152,4 @@ details.card summary { color: var(--text); font-size: 14px; }
   .top { padding-top: 12px; }
 }
 .fam { white-space: nowrap; }
+.note.warn { color: #b3261e; }
