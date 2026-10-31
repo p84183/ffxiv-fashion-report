@@ -10,7 +10,11 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: '17 12 * * 2-6'  # Tue–Sat: new hints land Tuesday, dye answers Friday
+    # New hints land Tuesday; the dye guide comment usually comes Friday but can slip
+    # to Saturday or later, and GitHub often starts scheduled runs hours late, so
+    # check every 4 hours on those days. Runs with nothing new commit nothing.
+    - cron: '17 */4 * * 2,5,6,0'
+    - cron: '17 12 * * 3,4'
     - cron: '41 9 * * 2'     # Tuesdays (after the weekly reset): also refresh item data
 
 permissions:
