@@ -143,16 +143,31 @@ function plan80(week) {
 function planDye(week) {
   if (!week.dyes || !week.dyes.length) return null;
   const base = week.slots.some((s) => ACCESSORY.has(s.slot)) ? 70 : 68;
-  const dyes = [...week.dyes].sort((a, b) => ease(getItem(dyeItem(a))) - ease(getItem(dyeItem(b))));
-  const gear = week.slots.filter((s) => s.items.length)
-    .sort((a, b) => itemEase(bestItems(a)[0]) - itemEase(bestItems(b)[0]))[0];
-  const plans = [];
-  if (gear) {
+  const dyeEase = (d) => ease(getItem(dyeItem(d)));
+  const dyes = [...week.dyes].sort((a, b) => dyeEase(a) - dyeEase(b));
+  // Try every hinted slot as the gold piece and keep the plan whose hardest step is
+  // easiest (then the easiest overall): a gil-shop item on the legs can free the legs'
+  // gil-shop dye, which beats an easier item that forces a crafted dye elsewhere.
+  // The gold piece's own slot can take its dye only when that item can be dyed.
+  let best = null;
+  // Per slot, the easiest item and the easiest dyeable one (which can take that slot's dye).
+  const tries = week.slots.filter((s) => s.items.length).flatMap((gear) => {
+    const ids = bestItems(gear);
+    const dyeableId = ids.find((i) => (getItem(i) || {}).dye);
+    return [...new Set([ids[0], dyeableId].filter((i) => i != null))].map((id) => ({ gear, id }));
+  });
+  for (const { gear, id } of tries) {
+    const dyeable = !!(getItem(id) || {}).dye;
     const need = Math.max(0, Math.ceil((80 - base - slotPoints(gear.slot)) / 2));
-    // Dye other slots first; the gold piece may not be dyeable.
-    const pickDyes = [...dyes.filter((d) => d.slot !== gear.slot), ...dyes.filter((d) => d.slot === gear.slot)].slice(0, need);
-    if (pickDyes.length === need) plans.push({ base, gear, dyes: pickDyes, score: base + slotPoints(gear.slot) + 2 * need });
+    const pickDyes = dyes.filter((d) => dyeable || d.slot !== gear.slot).slice(0, need);
+    if (pickDyes.length < need) continue;
+    const steps = [itemEase(id), ...pickDyes.map(dyeEase)];
+    const cost = [Math.max(...steps), steps.reduce((a, b) => a + b, 0)];
+    if (!best || cost[0] < best.cost[0] || (cost[0] === best.cost[0] && cost[1] < best.cost[1])) {
+      best = { cost, plan: { base, gear, item: id, dyes: pickDyes, score: base + slotPoints(gear.slot) + 2 * need } };
+    }
   }
+  const plans = best ? [best.plan] : [];
   const needOnly = Math.ceil((80 - base) / 2);
   if (dyes.length >= needOnly) plans.push({ base, gear: null, dyes: dyes.slice(0, needOnly), score: base + 2 * needOnly });
   return plans;
@@ -162,10 +177,11 @@ function dyeChip(d) {
   return `<button class="chip" data-item="${dyeItem(d)}"><span class="sw" style="background:${esc(d.hex || 'transparent')}"></span>${esc(dyeName(d))}</button>`;
 }
 
-function dyeLine(d) {
+function dyeLine(d, gear) {
   const it = getItem(dyeItem(d));
   const note = dyeNote(d);
-  return `<div class="dye"><b>${SLOT_LABEL[d.slot] || d.slot}</b> 任意可染色裝備，染 ${dyeChip(d)}
+  const what = gear && gear.slot === d.slot ? '這件直接' : '任意可染色裝備，';
+  return `<div class="dye"><b>${SLOT_LABEL[d.slot] || d.slot}</b> ${what}染 ${dyeChip(d)}
     <span class="note">${it ? esc(it.n) : ''}${note ? `（${esc(note)}）` : ''}</span></div>`;
 }
 
@@ -174,13 +190,13 @@ function renderDyePlan(p) {
     ? `1 件金牌裝備 + ${p.dyes.length} 個精準染色：${p.base} + ${slotPoints(p.gear.slot)} + ${p.dyes.map(() => 2).join(' + ')} = <b>${p.score} 分</b>`
     : `不用找裝備，只染 ${p.dyes.length} 個部位：${p.base} + ${p.dyes.map(() => 2).join(' + ')} = <b>${p.score} 分</b>`;
   const gear = p.gear ? (() => {
-    const id = bestItems(p.gear)[0];
+    const id = p.item;
     return `<div class="dye"><b>${SLOT_LABEL[p.gear.slot]}</b>（提示：${esc(p.gear.hint)}）穿 ${itemChip(id)}</div>`;
   })() : '';
   // ease() below 10 means a gil shop sells it; say so when the plan needs anything harder.
   const hard = p.dyes.filter((d) => ease(getItem(dyeItem(d))) >= 10).map(dyeName);
   const warn = hard.length ? `<div class="note warn">注意：${[...new Set(hard)].map(esc).join('、')}不是金幣商店買得到的，取得方式見各行。</div>` : '';
-  return `<div class="card plan"><div class="plan-head">${head}</div>${warn}${gear}${p.dyes.map(dyeLine).join('')}</div>`;
+  return `<div class="card plan"><div class="plan-head">${head}</div>${warn}${gear}${p.dyes.map((d) => dyeLine(d, p.gear)).join('')}</div>`;
 }
 
 function dyeFor(week, slot) {

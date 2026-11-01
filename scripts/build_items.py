@@ -251,6 +251,8 @@ for iid, t in targets.items():
         entry["en"] = n["en"]
     if item_patch.get(iid):
         entry["p"] = item_patch[iid]
+    if items_db[iid].get("dyeCount"):
+        entry["dye"] = items_db[iid]["dyeCount"]  # dye channels; 0/absent = can't be dyed
     if sources.get(iid):
         entry["src"] = sources[iid]
     out[iid] = entry
