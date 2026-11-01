@@ -106,6 +106,9 @@ def main():
         pick.append(s)
         score += pts(s)
 
+    # Lead with the easiest 80-point plan; everything else is a line or two, with the
+    # full-score combos left to the site.
+    label = lambda k: SLOT_LABEL.get(k, k)
     fields = []
     has_plan = False
     if has_dyes:
@@ -137,42 +140,33 @@ def main():
                 plan = (cost, g, it, ok, need)
         if plan:
             _, gear, gear_item, chosen, need = plan
-            lines = [f'**{SLOT_LABEL[gear["slot"]]}**（{gear["hint"]}）穿 {gear_item["n"]} — {how(gear_item)}']
+            lines = [f'**{label(gear["slot"])}** 穿 {gear_item["n"]} — {how(gear_item)}']
             # Same warning as the site: ease() 10 and up means no gil shop sells it.
             hard = lambda d: ease(items.get(str(d.get('item_tw') or d['item']))) >= 10
-            lines += [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}** {"這件直接" if d["slot"] == gear["slot"] else "任意可染色裝備"}染 {d.get("tw") or d["color"]}（{d.get("note_tw") or "取得方式不明"}）'
+            lines += [f'**{label(d["slot"])}** {"這件直接" if d["slot"] == gear["slot"] else "任意可染色裝備"}染 **{d.get("tw") or d["color"]}**（{d.get("note_tw") or "取得方式不明"}）'
                       + ('⚠ 非金幣商店' if hard(d) else '') for d in chosen]
-            fields.append({'name': f'最簡單 80 分：1 件裝備 + {need} 個染色（{" + ".join([str(base), str(pts(gear))] + ["2"] * need)} = {base + pts(gear) + 2 * need} 分）',
+            fields.append({'name': f'✅ 最簡單 80 分：{" + ".join([str(base), str(pts(gear))] + ["2"] * need)} = {base + pts(gear) + 2 * need} 分',
                            'value': '\n'.join(lines)[:1024]})
             has_plan = True
 
-    lines80 = [f'**{SLOT_LABEL[s["slot"]]}**（{s["hint"]}）：{best(s)["n"]} — {how(best(s))}' for s in pick]
-    fields.append({'name': f'不染色 80 分：{len(pick)} 件金牌（{" + ".join([str(base)] + [str(pts(s)) for s in pick])} = {score} 分）',
+    lines80 = [f'**{label(s["slot"])}** 穿 {best(s)["n"]} — {how(best(s))}' for s in pick]
+    name80 = f'{" + ".join([str(base)] + [str(pts(s)) for s in pick])} = {score} 分'
+    fields.append({'name': f'或者不染色，穿 {len(pick)} 件金牌：{name80}' if has_plan else f'✅ 最簡單 80 分：穿 {len(pick)} 件金牌，{name80}',
                    'value': '\n'.join(lines80) or '尚無資料'})
 
-    full = []
-    for s in week['slots']:
-        names = [items[str(i)]['n'] for i in s['items'][:4] if str(i) in items]
-        more = f' 等 {len(s["items"])} 件' if len(s['items']) > 4 else ''
-        full.append(f'**{SLOT_LABEL[s["slot"]]}**（{s["hint"]}）：{"、".join(names) or "尚無資料"}{more}')
-    fields.append({'name': '滿分搭配：各部位金牌裝備', 'value': '\n'.join(full)[:1024]})
-
-    if week.get('easy80') and not has_plan:  # otherwise it repeats the 最簡單 80 分 field
+    if week.get('easy80') and not has_plan:  # otherwise it repeats the plan above
         fields.append({'name': '攻略組的簡易 80 分', 'value': week['easy80'][:1024]})
     if has_dyes:
-        dyes = [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}**：{d["shade"]}系 +1／{d.get("tw") or d["color"]} +2' for d in week['dyes']]
-        fields.append({'name': '染色答案', 'value': '\n'.join(dyes)[:1024]})
+        fields.append({'name': '染色答案（+2 精準色）',
+                       'value': '｜'.join(f'{label(d["slot"])} {d.get("tw") or d["color"]}' for d in week['dyes'])[:1024]})
     else:
-        fields.append({'name': '染色答案', 'value': '尚未公布（通常週五至週六出），出來後會再通知一次'})
+        value = '還沒公布（通常週五至週六出），出來後會再通知一次。'
         if week.get('dye_guess'):
-            guess = [f'**{SLOT_LABEL.get(g["slot"], g["slot"])}**（{g["hint"]}）：{g["shade"]}系 +1'
-                     f'（往期 {g["hits"]}/{g["total"]}）'
-                     + (f'｜精準色預測 {g["color"].get("tw") or g["color"]["color"]} +2' if g.get('color') else '')
-                     for g in week['dye_guess']]
             chk = week.get('dye_check') or {}
-            title = '染色推測（色系看往期同提示，精準色依每週輪替推算'
-            title += f'，第 {chk["from"]} 期起回測 {chk["hits"]}/{chk["total"]}）' if chk.get('total') else '）'
-            fields.append({'name': title, 'value': '\n'.join(guess)[:1024]})
+            value += ('\n預測' + (f'（往期回測 {chk["hits"]}/{chk["total"]} 命中）' if chk.get('total') else '') + '：'
+                      + '｜'.join(f'{label(g["slot"])} ' + ((g.get('color') or {}).get('tw') or f'{g["shade"]}系')
+                                 for g in week['dye_guess']))
+        fields.append({'name': '染色答案', 'value': value[:1024]})
 
     link = f'{site}/#{week["period"]}' if site else None
     payload = {
@@ -180,7 +174,8 @@ def main():
         'embeds': [{
             'title': f'第 {week["period"]} 期｜{week["theme"]}{suffix}',
             **({'url': link} if link else {}),
-            'description': f'國服 {week["date"]} 起的一週｜染色名稱與取得方式為台港澳版',
+            'description': f'國服 {week["date"]} 起的一週｜染劑為台港澳版'
+                           + (f'\n滿分搭配、各裝備取得方式：{link}' if link else ''),
             'color': 0x8A5A1E,
             'fields': fields,
         }],
