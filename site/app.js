@@ -150,8 +150,13 @@ function planDye(week) {
   // gil-shop dye, which beats an easier item that forces a crafted dye elsewhere.
   // The gold piece's own slot can take its dye only when that item can be dyed.
   let best = null;
-  for (const gear of week.slots.filter((s) => s.items.length)) {
-    const id = bestItems(gear)[0];
+  // Per slot, the easiest item and the easiest dyeable one (which can take that slot's dye).
+  const tries = week.slots.filter((s) => s.items.length).flatMap((gear) => {
+    const ids = bestItems(gear);
+    const dyeableId = ids.find((i) => (getItem(i) || {}).dye);
+    return [...new Set([ids[0], dyeableId].filter((i) => i != null))].map((id) => ({ gear, id }));
+  });
+  for (const { gear, id } of tries) {
     const dyeable = !!(getItem(id) || {}).dye;
     const need = Math.max(0, Math.ceil((80 - base - slotPoints(gear.slot)) / 2));
     const pickDyes = dyes.filter((d) => dyeable || d.slot !== gear.slot).slice(0, need);
@@ -159,7 +164,7 @@ function planDye(week) {
     const steps = [itemEase(id), ...pickDyes.map(dyeEase)];
     const cost = [Math.max(...steps), steps.reduce((a, b) => a + b, 0)];
     if (!best || cost[0] < best.cost[0] || (cost[0] === best.cost[0] && cost[1] < best.cost[1])) {
-      best = { cost, plan: { base, gear, dyes: pickDyes, score: base + slotPoints(gear.slot) + 2 * need } };
+      best = { cost, plan: { base, gear, item: id, dyes: pickDyes, score: base + slotPoints(gear.slot) + 2 * need } };
     }
   }
   const plans = best ? [best.plan] : [];
@@ -185,7 +190,7 @@ function renderDyePlan(p) {
     ? `1 件金牌裝備 + ${p.dyes.length} 個精準染色：${p.base} + ${slotPoints(p.gear.slot)} + ${p.dyes.map(() => 2).join(' + ')} = <b>${p.score} 分</b>`
     : `不用找裝備，只染 ${p.dyes.length} 個部位：${p.base} + ${p.dyes.map(() => 2).join(' + ')} = <b>${p.score} 分</b>`;
   const gear = p.gear ? (() => {
-    const id = bestItems(p.gear)[0];
+    const id = p.item;
     return `<div class="dye"><b>${SLOT_LABEL[p.gear.slot]}</b>（提示：${esc(p.gear.hint)}）穿 ${itemChip(id)}</div>`;
   })() : '';
   // ease() below 10 means a gil shop sells it; say so when the plan needs anything harder.

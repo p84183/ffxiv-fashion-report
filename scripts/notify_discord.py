@@ -118,18 +118,26 @@ def main():
         # hardest step is easiest wins, then the easiest overall. The gold piece's own
         # slot takes its dye only when that item can be dyed.
         plan = None
+        tries = []
         for g in (s for s in week['slots'] if s['items']):
+            # The easiest item and the easiest dyeable one, as planDye() does.
+            ranked = [items[str(i)] for i in sorted(g['items'], key=lambda i: tw_ease(items.get(str(i)))) if str(i) in items]
+            if not ranked:
+                continue
+            dyeable = next((x for x in ranked if x.get('dye')), None)
+            tries += [(g, ranked[0])] + ([(g, dyeable)] if dyeable and dyeable is not ranked[0] else [])
+        for g, it in tries:
             need = max(0, math.ceil((80 - base - pts(g)) / 2))
-            ok = [d for d in dyes if best(g).get('dye') or d['slot'] != g['slot']][:need]
+            ok = [d for d in dyes if it.get('dye') or d['slot'] != g['slot']][:need]
             if len(ok) < need:
                 continue
-            steps = [tw_ease(best(g))] + [dye_ease(d) for d in ok]
+            steps = [tw_ease(it)] + [dye_ease(d) for d in ok]
             cost = (max(steps), sum(steps))
             if plan is None or cost < plan[0]:
-                plan = (cost, g, ok, need)
+                plan = (cost, g, it, ok, need)
         if plan:
-            _, gear, chosen, need = plan
-            lines = [f'**{SLOT_LABEL[gear["slot"]]}**（{gear["hint"]}）穿 {best(gear)["n"]} — {how(best(gear))}']
+            _, gear, gear_item, chosen, need = plan
+            lines = [f'**{SLOT_LABEL[gear["slot"]]}**（{gear["hint"]}）穿 {gear_item["n"]} — {how(gear_item)}']
             # Same warning as the site: ease() 10 and up means no gil shop sells it.
             hard = lambda d: ease(items.get(str(d.get('item_tw') or d['item']))) >= 10
             lines += [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}** {"這件直接" if d["slot"] == gear["slot"] else "任意可染色裝備"}染 {d.get("tw") or d["color"]}（{d.get("note_tw") or "取得方式不明"}）'
