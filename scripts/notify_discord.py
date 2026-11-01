@@ -112,20 +112,31 @@ def main():
         # Easiest 80: one gold piece plus exact dyes (+2 each), as planDye() in site/app.js.
         # Rank dyes by the 繁中 server's per-colour dye: the CN 7.5 dye item is the same
         # for most colours, so ranking by it just picked slots in order.
-        dyes = sorted(week['dyes'], key=lambda d: ease(items.get(str(d.get('item_tw') or d['item']))))
-        gear = min((s for s in week['slots'] if s['items']), key=lambda s: tw_ease(best(s)), default=None)
-        if gear:
-            need = max(0, math.ceil((80 - base - pts(gear)) / 2))
-            chosen = ([d for d in dyes if d['slot'] != gear['slot']] + [d for d in dyes if d['slot'] == gear['slot']])[:need]
-            if len(chosen) == need:
-                lines = [f'**{SLOT_LABEL[gear["slot"]]}**（{gear["hint"]}）穿 {best(gear)["n"]} — {how(best(gear))}']
-                # Same warning as the site: ease() 10 and up means no gil shop sells it.
-                hard = lambda d: ease(items.get(str(d.get('item_tw') or d['item']))) >= 10
-                lines += [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}** 任意可染色裝備染 {d.get("tw") or d["color"]}（{d.get("note_tw") or "取得方式不明"}）'
-                          + ('⚠ 非金幣商店' if hard(d) else '') for d in chosen]
-                fields.append({'name': f'最簡單 80 分：1 件裝備 + {need} 個染色（{" + ".join([str(base), str(pts(gear))] + ["2"] * need)} = {base + pts(gear) + 2 * need} 分）',
-                               'value': '\n'.join(lines)[:1024]})
-                has_plan = True
+        dye_ease = lambda d: ease(items.get(str(d.get('item_tw') or d['item'])))
+        dyes = sorted(week['dyes'], key=dye_ease)
+        # Every hinted slot is tried as the gold piece, as planDye() does: the plan whose
+        # hardest step is easiest wins, then the easiest overall. The gold piece's own
+        # slot takes its dye only when that item can be dyed.
+        plan = None
+        for g in (s for s in week['slots'] if s['items']):
+            need = max(0, math.ceil((80 - base - pts(g)) / 2))
+            ok = [d for d in dyes if best(g).get('dye') or d['slot'] != g['slot']][:need]
+            if len(ok) < need:
+                continue
+            steps = [tw_ease(best(g))] + [dye_ease(d) for d in ok]
+            cost = (max(steps), sum(steps))
+            if plan is None or cost < plan[0]:
+                plan = (cost, g, ok, need)
+        if plan:
+            _, gear, chosen, need = plan
+            lines = [f'**{SLOT_LABEL[gear["slot"]]}**（{gear["hint"]}）穿 {best(gear)["n"]} — {how(best(gear))}']
+            # Same warning as the site: ease() 10 and up means no gil shop sells it.
+            hard = lambda d: ease(items.get(str(d.get('item_tw') or d['item']))) >= 10
+            lines += [f'**{SLOT_LABEL.get(d["slot"], d["slot"])}** {"這件直接" if d["slot"] == gear["slot"] else "任意可染色裝備"}染 {d.get("tw") or d["color"]}（{d.get("note_tw") or "取得方式不明"}）'
+                      + ('⚠ 非金幣商店' if hard(d) else '') for d in chosen]
+            fields.append({'name': f'最簡單 80 分：1 件裝備 + {need} 個染色（{" + ".join([str(base), str(pts(gear))] + ["2"] * need)} = {base + pts(gear) + 2 * need} 分）',
+                           'value': '\n'.join(lines)[:1024]})
+            has_plan = True
 
     lines80 = [f'**{SLOT_LABEL[s["slot"]]}**（{s["hint"]}）：{best(s)["n"]} — {how(best(s))}' for s in pick]
     fields.append({'name': f'不染色 80 分：{len(pick)} 件金牌（{" + ".join([str(base)] + [str(pts(s)) for s in pick])} = {score} 分）',
