@@ -92,12 +92,16 @@ def main():
             key = current_slot(text(cur.get(str(r - 1), {}).get('1')))
             if key:
                 cur_hints.setdefault(key, norm(text(row.get('2'))))
-    week = next((w for w in weeks if w['period'] == latest), None)
+    # Compare against the week the tab itself is labelled with: either tab can move
+    # to the new week first, so the tab may still show last week while the history
+    # tab already has this week's row (as with 458).
+    cur_period = int(text(cur.get('1', {}).get('5')) or 0)
+    week = next((w for w in weeks if w['period'] == cur_period), None)
     if week and cur_hints:
         site = {s['slot']: norm(s['hint']) for s in week['slots']}
         diff = {k: (v, site.get(k)) for k, v in cur_hints.items() if site.get(k) != v}
         if diff:
-            errors.append(f'week {latest} hints differ from the current-week tab: {diff}')
+            errors.append(f'week {cur_period} hints differ from the current-week tab: {diff}')
 
     # Each video's title carries its period; its hints should match that week's.
     for w in weeks[:RECENT]:
@@ -121,7 +125,7 @@ def main():
             return
     if errors:
         sys.exit(1)
-    print(f'weeks.json looks consistent (newest {top["period"]}, current-week tab {latest})')
+    print(f'weeks.json looks consistent (newest {top["period"]}, current-week tab {cur_period})')
 
 
 if __name__ == '__main__':
