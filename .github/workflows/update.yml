@@ -113,3 +113,35 @@ jobs:
           # Where both touched the same generated file, keep this run's (newer) copy.
           git pull --rebase -X theirs origin "$GITHUB_REF_NAME"
           git push
+
+  # Market tax rates (same Universalis data as the site's 市場稅率 tab). Runs on every
+  # schedule, even after the week is done, and posts to Discord only when they change.
+  tax:
+    needs: [gate, build]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}   # pick up the data commit the build job may have pushed
+
+      - name: Check tax rates
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          TAX_WORLDS: ${{ vars.TAX_WORLDS }}
+        run: python3 scripts/notify_tax.py data/tax-state.json
+
+      - name: Commit tax state
+        run: |
+          git add data/tax-state.json 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "Tax rates unchanged; nothing to commit."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898333+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update market tax state"
+          git pull --rebase -X theirs origin "$GITHUB_REF_NAME"
+          git push
