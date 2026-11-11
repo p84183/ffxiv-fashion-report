@@ -633,15 +633,34 @@ function recastText(a) {
   return `冷卻 ${sec(a.recast)}${a.charges > 1 ? `，可累積 ${a.charges} 次` : ''}`;
 }
 
+// What each skill continues a combo from: the data's combo field (a replaced skill counts as its
+// replacement), plus the other skills its description names (「連擊條件：龍尾大迴旋或龍牙龍爪」).
+function comboPrevs(all) {
+  const up = new Map(all.filter((a) => a.up).map((a) => [a.id, a.up.id]));
+  const final = (id) => { let x = id; for (let i = 0; i < 9 && up.has(x); i++) x = up.get(x); return x; };
+  const byName = new Map(all.filter((a) => !a.up).map((a) => [a.n, a.id]));
+  return (a) => {
+    const s = new Set(a.combo ? [final(a.combo)] : []);
+    const m = (a.desc || '').match(/連擊條件：([^\s　]+)/);
+    if (m) m[1].split('或').forEach((n) => byName.has(n) && s.add(byName.get(n)));
+    return s;
+  };
+}
+
 // Combo chains: every path from a skill that starts a combo to the end of it.
 // Skills a max-level character no longer has (a trait turned them into another one) are left
 // out, and a combo that starts from one of them starts from its replacement instead.
 function comboChains(all) {
-  const up = new Map(all.filter((a) => a.up).map((a) => [a.id, a.up.id]));
-  const final = (id) => { let x = id; for (let i = 0; i < 9 && up.has(x); i++) x = up.get(x); return x; };
+  const prevs = comboPrevs(all);
   const acts = all.filter((a) => !a.up);
   const next = new Map();
-  acts.forEach((a) => { if (a.combo) { const c = final(a.combo); next.set(c, [...(next.get(c) || []), a]); } });
+  acts.forEach((a) => prevs(a).forEach((p) => next.set(p, [...(next.get(p) || []), a])));
+  // A skill that only shows up in place of another one (魔交擊斬 for 交擊斬) is left out where the
+  // regular skill continues the same step.
+  next.forEach((l, k) => { if (l.some((b) => !b.alt)) next.set(k, l.filter((b) => !b.alt)); });
+  // Chains start where the data's combo field points; a skill that only the descriptions name as
+  // an alternative (魔回刺, 龍眼雷電) doesn't start a chain of its own.
+  const dataStart = new Set(acts.filter((a) => a.combo).map((a) => [...prevs({ combo: a.combo })][0]));
   const byId = new Map(acts.map((a) => [a.id, a]));
   const chains = [];
   const walk = (path) => {
@@ -649,7 +668,7 @@ function comboChains(all) {
     if (!after.length) { if (path.length > 1) chains.push(path); return; }
     after.forEach((b) => (path.includes(b) ? chains.push(path) : walk([...path, b])));
   };
-  [...next.keys()].filter((id) => byId.has(id) && !byId.get(id).combo).forEach((id) => walk([byId.get(id)]));
+  [...next.keys()].filter((id) => byId.has(id) && dataStart.has(id) && !prevs(byId.get(id)).size).forEach((id) => walk([byId.get(id)]));
   // A combo can also start from a skill that itself continues an earlier one only at lower levels.
   if (!chains.length) [...next.keys()].filter((id) => byId.has(id)).forEach((id) => walk([byId.get(id)]));
   // Lower-level chains that a later skill only extends show up inside the longer one.
@@ -766,7 +785,8 @@ function quizQuestion(job) {
   if (kind === 'combo') {
     const b = combos[Math.floor(Math.random() * combos.length)];
     const a = byId.get(b.combo);
-    const ok = new Set(acts.filter((x) => x.combo === a.id).map((x) => x.id));
+    const prevs = comboPrevs(job.actions);
+    const ok = new Set(acts.filter((x) => prevs(x).has(a.id)).map((x) => x.id));
     const wrong = shuffle(acts.filter((x) => x.gcd && !ok.has(x.id) && x.id !== a.id && x.n !== b.n)).slice(0, 3);
     return { q: `${esc(a.n)} 之後要接哪一招，連擊才會成立？`, about: a, opts: shuffle([b, ...wrong]).map((x) => ({ html: `<span class="skill">${icon(x)}<span>${esc(x.n)}</span></span>`, ok: ok.has(x.id) })) };
   }

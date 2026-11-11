@@ -16,6 +16,7 @@ The repo only needs history and blobs for a few files:
 Writes <site/data>/jobs/index.json and one <ABBR>.json per job.
 """
 import csv
+import difflib
 import io
 import json
 import os
@@ -127,7 +128,7 @@ def main():
 
     labelled = patches(repo)[-8:]
     # Which patch is the 繁中 data on? Compare the numbers in every job action's description.
-    best = None
+    scores = []
     for patch, commit in labelled:
         head, acts = table(repo, commit, 'Action.csv')
         _, trans = table(repo, commit, 'ActionTransient.csv')
@@ -141,9 +142,24 @@ def main():
                     total += 1
                     score += numbers(render(tw, j)) == numbers(render(trans[r[0]][1], j))
         print(f'patch {patch} ({commit}): {score}/{total} descriptions match the 繁中 data')
-        if not best or score > best[0]:        # ties keep the older patch
-            best = (score, patch, commit)
-    _, patch, commit = best
+        scores.append((score, patch, commit))
+    top = max(s for s, _, _ in scores)
+    tied = [(p, c) for s, p, c in scores if s == top]
+    # Patches that changed no skill numbers (7.3 and 7.35 both match) can't be told apart this
+    # way. Take the newest of them that the 繁中 servers have announced (maintenance posts say
+    # 「更新至 7.3 版本」, see notify_news.py) or that the site already showed; else the oldest.
+    known = []
+    try:
+        known += [p['maint']['patch'] for p in json.load(open(os.path.join(site, 'news.json'), encoding='utf-8'))['posts']
+                  if (p.get('maint') or {}).get('patch')]
+    except (OSError, ValueError, KeyError):
+        pass
+    try:
+        known.append(json.load(open(os.path.join(site, 'jobs', 'index.json'), encoding='utf-8'))['patch'])
+    except (OSError, ValueError, KeyError):
+        pass
+    cap = max((float(k) for k in known), default=0)
+    patch, commit = ([t for t in tied if float(t[0]) <= cap] or tied[:1])[-1]
     idx = [p for p, _ in labelled].index(patch)
     prev, prev_commit = labelled[idx - 1] if idx else (None, None)
     print(f'繁中 data = patch {patch}; changes from {prev}')
@@ -154,24 +170,36 @@ def main():
     # Traits that turn one action into another at a higher level ("毒咬箭变为烈毒咬箭").
     # A max-level character only has the later one, so the earlier one is marked.
     _, traits = table(repo, commit, 'TraitTransient.csv')
-    # Only plain "X变为Y" clauses count: "效果时间内，X变为Y" or a trait with a 发动条件 is a
-    # temporary swap (procs, Bahamut/Phoenix), not an upgrade.
-    upgrades_cn = set()
+    # Only plain "X变为Y" clauses count: "效果时间内，X变为Y", "发动X后，X变为Y" or a trait with a
+    # 发动条件 is a temporary swap (procs, Bahamut/Phoenix, 繪靈法師's hammer combo), not an upgrade.
+    # Each trait only applies to its own job (秘術師's 「毁灭变为毁坏」 is 召喚士's, not 學者's).
+    # Trait.csv's header drifts from its data, so find the ClassJobCategory column from two
+    # known traits (學者's 炎法精通 = category 29, 秘術師's 毁灭精通 = 69).
+    _, trait_rows = table(repo, commit, 'Trait.csv')
+    cat_col = next((k for k in range(len(trait_rows['214']))
+                    if trait_rows['214'][k] == '29' and trait_rows['217'][k] == '69'), None)
+    if cat_col is None:
+        sys.exit('Trait.csv: cannot find the ClassJobCategory column; check the file')
+    cjc_head, cjc_rows = table(repo, commit, 'ClassJobCategory.csv')
+    upgrades_cn = {j: set() for j in JOBS}
     for r in traits.values():
+        cat = cjc_rows.get(trait_rows.get(r[0], [''] * (cat_col + 1))[cat_col])
+        trait_jobs = [j for j in JOBS if cat and cat[cjc_head.index(ABBR[j])] == 'True']
         text = render(r[1], 0)
         if '变为' not in text or '发动条件' in text:
             continue
         for line in text.split('\n'):
             parts = re.split('[，、]', line)
             for k, part in enumerate(parts):
-                if '变为' in part and not (k and parts[k - 1].endswith(('内', '中', '时'))):
+                if '变为' in part and not (k and parts[k - 1].endswith(('内', '中', '时', '后'))):
                     x, _, y = part.partition('变为')
-                    upgrades_cn.add((x.strip(), y.strip()))
+                    for j in trait_jobs:
+                        upgrades_cn[j].add((x.strip(), y.strip()))
     if prev_commit:
         old_head, old_acts = table(repo, prev_commit, 'Action.csv')
         _, old_trans = table(repo, prev_commit, 'ActionTransient.csv')
     c = {k: col(head, k) for k in ('ActionCategory', 'ClassJobLevel', 'Action{Combo}', 'Cast<100ms>',
-                                  'Recast<100ms>', 'CooldownGroup', 'AdditionalCooldownGroup', 'MaxCharges')}
+                                  'Recast<100ms>', 'CooldownGroup', 'AdditionalCooldownGroup', 'MaxCharges', 'IsPlayerAction')}
     oc = {k: col(old_head, k) for k in c} if prev_commit else None
     # The csv headers sometimes drift from the data; check them on a known action
     # (先鋒劍: level 1 weaponskill, 2.5s recast) before trusting them.
@@ -200,12 +228,16 @@ def main():
         by_cn = {}
         for r in rows:
             by_cn.setdefault(r[1], []).append(r)
+        # A skill can be upgraded more than once (勁風 → 中勁風 at 46 → 天輝 at 72): it turns into the
+        # lowest-level one, and each of those into the next.
+        lv_of = lambda r: int(r[c['ClassJobLevel']])
         upgrade = {}
-        for x, y in upgrades_cn:
+        for x in sorted({x for x, _ in upgrades_cn[j]}):
             for xr in by_cn.get(x, []):   # same-name variants all upgrade
-                later = [yr for yr in by_cn.get(y, []) if int(yr[c['ClassJobLevel']]) > int(xr[c['ClassJobLevel']])]
-                if later:
-                    upgrade[xr[0]] = later[0]
+                later = sorted({yr[0]: yr for x2, y in upgrades_cn[j] if x2 == x for yr in by_cn.get(y, [])
+                                if lv_of(yr) > lv_of(xr)}.values(), key=lambda yr: (lv_of(yr), int(yr[0])))
+                for a_, b_ in zip([xr] + later, later):
+                    upgrade.setdefault(a_[0], b_)
         actions, changed = [], 0
         for r in rows:
             i = r[0]
@@ -214,6 +246,8 @@ def main():
             tw = (tw_desc.get(i) or {}).get('tw')
             desc = render(tw, j) if tw else TO_TW(render(trans.get(i, ['', ''])[1], j))
             a = {'id': int(i), 'n': name(i), 'cat': CATEGORY[r[c['ActionCategory']]], 'gcd': gcd, **f, 'desc': desc}
+            if r[c['IsPlayerAction']] != 'True':
+                a['alt'] = True      # only appears in place of another skill (can't go on the hotbar)
             if f['combo'] and str(f['combo']) not in ids:
                 a['combo'] = 0       # combos from actions that aren't this job's (none expected)
             if i in upgrade:
@@ -236,16 +270,24 @@ def main():
                     new_cn = render(trans.get(i, ['', ''])[1], j).split('\n')
                     new_lines = desc.split('\n')
                     lines = []
-                    if old_lines != [TO_TW(x) for x in new_cn]:
-                        same_shape = len(new_cn) == len(new_lines) == len(old_lines)
-                        for k in range(max(len(old_lines), len(new_cn))):
-                            o = old_lines[k] if k < len(old_lines) else ''
-                            n_cn = TO_TW(new_cn[k]) if k < len(new_cn) else ''
-                            if o == n_cn:
-                                continue
-                            n = new_lines[k] if same_shape else n_cn
+                    new_tw_cn = [TO_TW(x) for x in new_cn]
+                    tw_ok = len(new_cn) == len(new_lines)   # the 繁中 lines line up with the mainland ones
+                    # Line up old and new lines (a removed or split line doesn't shift the rest).
+                    sm = difflib.SequenceMatcher(None, old_lines, new_tw_cn, autojunk=False)
+                    for op, a1, a2, b1, b2 in sm.get_opcodes():
+                        if op == 'equal':
+                            continue
+                        olds, news = old_lines[a1:a2], list(range(b1, b2))
+                        if op == 'replace' and len(olds) == len(news):
+                            pairs = [([o], [k]) for o, k in zip(olds, news)]
+                        else:                       # a line split or merged: compare them joined
+                            pairs = [(olds, news)]
+                        for os_, ks in pairs:
+                            o = '　'.join(os_)
+                            n_cn = '　'.join(new_tw_cn[k] for k in ks)
+                            n = '　'.join(new_lines[k] for k in ks) if tw_ok else n_cn
                             # Same wording, other numbers: show the old line in 繁中 words too.
-                            if same_shape and re.sub(r'\d+', '#', o) == re.sub(r'\d+', '#', n_cn) \
+                            if o and tw_ok and re.sub(r'\d+', '#', o) == re.sub(r'\d+', '#', n_cn) \
                                     and len(numbers(n)) == len(numbers(o)):
                                 nums = iter(re.findall(r'\d+', o))
                                 o = re.sub(r'\d+', lambda _: next(nums), n)
