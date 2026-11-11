@@ -70,6 +70,16 @@ jobs:
           done
           python scripts/build_items.py /tmp/tc/libs/data/src/lib/json /tmp/cn site/data /tmp/tc745
 
+      # Job skills: names from Teamcraft's 繁中 files, levels/combos/cooldowns from the
+      # mainland data at the same patch (build_jobs.py reads the repo's history for that).
+      # A failure here keeps last week's skill data and doesn't hold up the fashion report.
+      - name: Rebuild job skill data
+        if: github.event.schedule == '41 9 * * 2' || inputs.rebuild_items
+        continue-on-error: true
+        run: |
+          git clone -q --filter=blob:none --no-checkout https://github.com/thewakingsands/ffxiv-datamining-cn.git /tmp/cn-git
+          python scripts/build_jobs.py /tmp/cn-git /tmp/tc/libs/data/src/lib/json site/data || { git checkout -- site/data/jobs; exit 1; }
+
       - name: Fetch weekly videos (dye guide)
         continue-on-error: true   # bilibili may rate-limit; the cached data still builds
         run: python scripts/fetch_bilibili.py data/bilibili
@@ -102,7 +112,7 @@ jobs:
       - name: Commit changes
         run: |
           git add data site/data
-          if git diff --cached --quiet -- data/sheet data/bilibili data/discord-state.json data/check-state.json site/data/items.json site/data/dyes.json; then
+          if git diff --cached --quiet -- data/sheet data/bilibili data/discord-state.json data/check-state.json site/data/items.json site/data/dyes.json site/data/jobs; then
             echo "Sheet and items unchanged; nothing to commit."
             exit 0
           fi
@@ -143,9 +153,17 @@ jobs:
           SITE_URL: ${{ vars.SITE_URL }}
         run: python3 scripts/notify_news.py data/news-state.json site/data/news.json
 
+      # Once per 繁中 patch: which jobs' skills changed (site/data/jobs, built on Tuesdays).
+      - name: Announce job skill changes
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: python3 scripts/notify_jobs.py site/data data/jobs-state.json
+
       - name: Commit tax and news state
         run: |
-          for f in data/tax-state.json data/news-state.json site/data/news.json; do
+          for f in data/tax-state.json data/news-state.json data/jobs-state.json site/data/news.json; do
             if [ -e "$f" ]; then git add "$f"; fi
           done
           if git diff --cached --quiet; then

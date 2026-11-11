@@ -87,7 +87,11 @@ def maintenance(body, published):
     end = at(mo2 or mo, d2 or d, h2, mi2)
     if end <= start:
         end += dt.timedelta(days=1)   # runs past midnight without saying the date
-    return {'start': start.isoformat(), 'end': end.isoformat()}
+    out = {'start': start.isoformat(), 'end': end.isoformat()}
+    patch = re.search(r'更新至\s*(\d+\.\d+)\s*版', body)   # 「本次將更新至 7.3 版本」
+    if patch:
+        out['patch'] = patch.group(1)   # read by build_jobs.py: when the game moves to a new patch
+    return out
 
 
 def when(m):

@@ -610,6 +610,218 @@ async function renderNews() {
   }).join('')}</div>` : '<p class="empty">目前沒有公告資料。</p>';
 }
 
+/* ---------- job skills ---------- */
+
+const jobs = { index: null, data: {}, cur: store.get('job') || null, quiz: null };
+
+async function loadJobIndex() {
+  if (!jobs.index) jobs.index = getJSON('data/jobs/index.json');
+  return jobs.index;
+}
+
+async function loadJob(abbr) {
+  if (!jobs.data[abbr]) jobs.data[abbr] = getJSON(`data/jobs/${abbr}.json`).catch((err) => { delete jobs.data[abbr]; throw err; });
+  return jobs.data[abbr];
+}
+
+const sec = (v) => (v >= 60 && v % 60 === 0 ? `${v / 60} 分鐘` : `${v} 秒`);
+const icon = (a) => (a.icon ? `<img class="ic" src="${esc(a.icon)}" alt="" loading="lazy" width="28" height="28">` : '<span class="ic"></span>');
+const skill = (a) => `<button class="skill" data-skill="${a.id}">${icon(a)}<span>${esc(a.n)}</span></button>`;
+
+function recastText(a) {
+  if (a.gcd) return a.recast === 2.5 ? '共用 GCD' : `GCD ${a.recast} 秒`;
+  return `冷卻 ${sec(a.recast)}${a.charges > 1 ? `，可累積 ${a.charges} 次` : ''}`;
+}
+
+// What each skill continues a combo from: the data's combo field (a replaced skill counts as its
+// replacement), plus the other skills its description names (「連擊條件：龍尾大迴旋或龍牙龍爪」).
+function comboPrevs(all) {
+  const up = new Map(all.filter((a) => a.up).map((a) => [a.id, a.up.id]));
+  const final = (id) => { let x = id; for (let i = 0; i < 9 && up.has(x); i++) x = up.get(x); return x; };
+  const byName = new Map(all.filter((a) => !a.up).map((a) => [a.n, a.id]));
+  return (a) => {
+    const s = new Set(a.combo ? [final(a.combo)] : []);
+    const m = (a.desc || '').match(/連擊條件：([^\s　]+)/);
+    if (m) m[1].split('或').forEach((n) => byName.has(n) && s.add(byName.get(n)));
+    return s;
+  };
+}
+
+// Combo chains: every path from a skill that starts a combo to the end of it.
+// Skills a max-level character no longer has (a trait turned them into another one) are left
+// out, and a combo that starts from one of them starts from its replacement instead.
+function comboChains(all) {
+  const prevs = comboPrevs(all);
+  const acts = all.filter((a) => !a.up);
+  const next = new Map();
+  acts.forEach((a) => prevs(a).forEach((p) => next.set(p, [...(next.get(p) || []), a])));
+  // A skill that only shows up in place of another one (魔交擊斬 for 交擊斬) is left out where the
+  // regular skill continues the same step.
+  next.forEach((l, k) => { if (l.some((b) => !b.alt)) next.set(k, l.filter((b) => !b.alt)); });
+  // Chains start where the data's combo field points; a skill that only the descriptions name as
+  // an alternative (魔回刺, 龍眼雷電) doesn't start a chain of its own.
+  const dataStart = new Set(acts.filter((a) => a.combo).map((a) => [...prevs({ combo: a.combo })][0]));
+  const byId = new Map(acts.map((a) => [a.id, a]));
+  const chains = [];
+  const walk = (path) => {
+    const after = next.get(path[path.length - 1].id) || [];
+    if (!after.length) { if (path.length > 1) chains.push(path); return; }
+    after.forEach((b) => (path.includes(b) ? chains.push(path) : walk([...path, b])));
+  };
+  [...next.keys()].filter((id) => byId.has(id) && dataStart.has(id) && !prevs(byId.get(id)).size).forEach((id) => walk([byId.get(id)]));
+  // A combo can also start from a skill that itself continues an earlier one only at lower levels.
+  if (!chains.length) [...next.keys()].filter((id) => byId.has(id)).forEach((id) => walk([byId.get(id)]));
+  // Lower-level chains that a later skill only extends show up inside the longer one.
+  return chains.filter((c) => !chains.some((d) => d !== c && d.length > c.length && c.every((x, i) => d[i] === x)))
+    .sort((a, b) => a[a.length - 1].lv - b[b.length - 1].lv);
+}
+
+// Same sentence with other numbers: show it once, with each changed number as old → new.
+function numDiff(o, n) {
+  const re = /\d+(?:\.\d+)?/g;
+  if (!o || !n || o.replace(re, '#') !== n.replace(re, '#')) return '';
+  const old = o.match(re) || [];
+  let i = 0;
+  return esc(n).replace(re, (v) => { const w = old[i++]; return w === v ? v : `<span class="old">${w}</span> → <b>${v}</b>`; });
+}
+
+function changeHtml(a) {
+  const c = a.change;
+  if (!c) return '';
+  if (c.new) return '<div class="chg"><b>新技能</b></div>';
+  const label = { lv: '習得等級', cast: '詠唱', recast: '冷卻', charges: '累積次數', combo: '連擊條件' };
+  const unit = { cast: ' 秒', recast: ' 秒' };
+  const rows = [
+    ...Object.entries(c.fields || {}).map(([k, [o, n]]) => `${label[k] || k}：${esc(o)}${unit[k] || ''} → <b>${esc(n)}${unit[k] || ''}</b>`),
+    ...(c.lines || []).map(([o, n]) => numDiff(o, n) || `<span class="old">${esc(o) || '（無）'}</span> → <b>${esc(n) || '（刪除）'}</b>`),
+  ];
+  return `<div class="chg">${rows.map((r) => `<div>${r}</div>`).join('')}</div>`;
+}
+
+// The 繁中 patch the data is on, and whether the servers are on it yet (from the official maintenance posts).
+async function jobVersion(idx) {
+  const { posts } = await loadNews();
+  const up = posts.find((p) => p.maint && p.maint.patch === idx.patch && new Date(p.maint.start) > Date.now());
+  return up
+    ? `技能資料是 ${esc(idx.patch)} 版：台港澳 ${maintWhen(up.maint).split('）')[0]}）維護後才會套用，在那之前遊戲裡還是 ${esc(idx.prev)} 版，數值可能和下面不同。`
+    : `技能資料是 ${esc(idx.patch)} 版（台港澳目前的版本），說明以 ${idx.level} 級角色為準。`;
+}
+
+async function renderJobs() {
+  let idx;
+  try { idx = await loadJobIndex(); } catch (err) {
+    $('#job-body').innerHTML = `<p class="empty">技能資料載入失敗：${esc(err.message)}</p>`;
+    return;
+  }
+  const roles = [...new Set(idx.jobs.map((j) => j.role))];
+  if (!idx.jobs.some((j) => j.abbr === jobs.cur)) jobs.cur = null;
+  $('#job-pick').innerHTML = roles.map((r) => `<div class="chips"><span class="note">${esc(r)}</span>${
+    idx.jobs.filter((j) => j.role === r).map((j) => `<button class="chip" data-job="${j.abbr}" aria-pressed="${j.abbr === jobs.cur}">${esc(j.name)}${j.changes ? `<span class="sub">${j.changes} 項變動</span>` : ''}</button>`).join('')}</div>`).join('');
+  $('#job-version').innerHTML = await jobVersion(idx);
+  if (!jobs.cur) {
+    const changed = idx.jobs.filter((j) => j.changes);
+    $('#job-body').innerHTML = `<p class="empty">選一個職業，看連擊順序、爆發技能和每招的冷卻。</p>${changed.length
+      ? `<div class="card"><b>${esc(idx.prev)} → ${esc(idx.patch)} 有調整的職業</b><p class="note">${changed.map((j) => `${esc(j.name)} ${j.changes} 項`).join('、')}；其他職業沒有變動。</p></div>` : ''}`;
+    return;
+  }
+  renderJob(jobs.cur);
+}
+
+async function renderJob(abbr) {
+  let job;
+  try { job = await loadJob(abbr); } catch (err) {
+    $('#job-body').innerHTML = `<p class="empty">技能資料載入失敗：${esc(err.message)}</p>`;
+    return;
+  }
+  if (jobs.cur !== abbr) return;
+  const idx = await loadJobIndex();
+  const acts = job.actions;
+  const chains = comboChains(acts);
+  const comboHtml = chains.length
+    ? chains.map((c) => `<div class="chain">${c.map(skill).join('<span class="arrow">→</span>')}</div>`).join('')
+    : '<p class="note">這個職業沒有固定的連擊技能。</p>';
+  // Long cooldowns line up with the party's 2-minute buffs; 1-minute ones go in every minute.
+  const oGCD = acts.filter((a) => !a.gcd && !a.up && a.recast >= 60);
+  const burst = [[120, '每 2 分鐘（和隊伍團輔一起放）'], [60, '每 1 分鐘（2 分鐘時也一起放）']]
+    .map(([t, label]) => [label, oGCD.filter((a) => a.recast === t)]).filter(([, l]) => l.length);
+  const longer = oGCD.filter((a) => a.recast > 120);
+  const burstHtml = burst.map(([label, l]) => `<div class="burst"><span class="note">${label}</span><div class="skills">${l.map(skill).join('')}</div></div>`).join('')
+    + (longer.length ? `<div class="burst"><span class="note">更長冷卻（減傷、救急）</span><div class="skills">${longer.map(skill).join('')}</div></div>` : '');
+  const changed = acts.filter((a) => a.change);
+  const changeList = changed.length
+    ? `<h3>${esc(idx.prev)} → ${esc(idx.patch)} 的變動</h3><details class="more-info"${changed.length <= 6 ? ' open' : ''}><summary>${changed.length} 個技能有調整</summary>
+      <div class="chg-list">${changed.map((a) => `<div class="chg-row">${skill(a)}${changeHtml(a)}</div>`).join('')}</div></details>`
+    : '';
+  const rows = acts.map((a) => `<details class="act${a.up ? ' old' : ''}" data-act="${a.id}"><summary>${icon(a)}<span class="lv">Lv${a.lv}</span><span class="nm">${esc(a.n)}${a.change ? '<span class="badge b-sheet">有變動</span>' : ''}</span>
+      <span class="meta">${a.cat}｜${a.cast ? `詠唱 ${a.cast} 秒` : '瞬發'}｜${recastText(a)}</span></summary>
+      ${a.up ? `<p class="note up">Lv${a.up.lv} 起變成「${esc(a.up.n)}」，滿級時用不到這招。</p>` : ''}<p class="desc">${esc(a.desc)}</p>${changeHtml(a)}</details>`).join('');
+  $('#job-body').innerHTML = `<div class="job-head"><h2>${esc(job.name)}</h2><button class="chip" data-quiz="${abbr}">技能練習</button></div>
+    <div id="quiz"></div>
+    <h3>連擊</h3><p class="note">照箭頭順序按，連擊才會成立（中斷或按錯會從頭開始）。點技能看說明。</p>${comboHtml}
+    <h3>爆發時機</h3><p class="note">7.x 的戰鬥節奏以 2 分鐘為一輪：冷卻 2 分鐘的增傷技能通常和隊伍的團輔一起放，1 分鐘的每分鐘放一次、到 2 分鐘時一起疊上去。下面依冷卻時間自動整理（也包含減傷、補血類，看說明分辨），實際起手順序請參考攻略。</p>${burstHtml}
+    ${changeList}
+    <h3>全部技能（依習得等級）</h3><p class="note">灰色的是升級後會被取代的技能。點一下看說明。</p><div class="acts">${rows}</div>`;
+}
+
+function showSkill(id) {
+  const el = document.querySelector(`#job-body details[data-act="${id}"]`);
+  if (!el) return;
+  el.open = true;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1200);
+}
+
+/* Practice: "what comes after X?" and "how long is X's cooldown?" from the job's own data. */
+function shuffle(a) { return a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]); }
+
+function quizQuestion(job) {
+  const acts = job.actions.filter((a) => !a.up);   // only what a max-level character uses
+  const byId = new Map(acts.map((a) => [a.id, a]));
+  const combos = acts.filter((a) => a.combo && byId.has(a.combo));
+  const cds = acts.filter((a) => !a.gcd && a.recast >= 10);
+  const kinds = [combos.length >= 2 && 'combo', new Set(cds.map((a) => a.recast)).size >= 3 && 'cd'].filter(Boolean);
+  const kind = kinds[Math.floor(Math.random() * kinds.length)];
+  if (kind === 'combo') {
+    const b = combos[Math.floor(Math.random() * combos.length)];
+    const a = byId.get(b.combo);
+    const prevs = comboPrevs(job.actions);
+    const ok = new Set(acts.filter((x) => prevs(x).has(a.id)).map((x) => x.id));
+    const wrong = shuffle(acts.filter((x) => x.gcd && !ok.has(x.id) && x.id !== a.id && x.n !== b.n)).slice(0, 3);
+    return { q: `${esc(a.n)} 之後要接哪一招，連擊才會成立？`, about: a, opts: shuffle([b, ...wrong]).map((x) => ({ html: `<span class="skill">${icon(x)}<span>${esc(x.n)}</span></span>`, ok: ok.has(x.id) })) };
+  }
+  if (kind === 'cd') {
+    const a = cds[Math.floor(Math.random() * cds.length)];
+    const wrong = shuffle([...new Set(cds.map((x) => x.recast))].filter((v) => v !== a.recast)).slice(0, 3);
+    return { q: `${esc(a.n)} 的冷卻時間是多久？`, about: a, opts: shuffle([a.recast, ...wrong]).map((v) => ({ html: sec(v), ok: v === a.recast })) };
+  }
+  return null;
+}
+
+async function nextQuiz(abbr) {
+  const job = await loadJob(abbr);
+  if (!jobs.quiz || jobs.quiz.abbr !== abbr) jobs.quiz = { abbr, right: 0, total: 0 };
+  const q = quizQuestion(job);
+  const el = $('#quiz');
+  if (!q) { el.innerHTML = '<div class="card">這個職業的資料不夠出題。</div>'; return; }
+  jobs.quiz.q = q;
+  el.innerHTML = `<div class="card quiz"><div class="plan-head">${q.q}</div>
+    <div class="opts">${q.opts.map((o, i) => `<button class="opt" data-opt="${i}">${o.html}</button>`).join('')}</div>
+    <div class="quiz-foot"><span class="note">答對 ${jobs.quiz.right} / ${jobs.quiz.total}</span><button class="chip" data-quiz-close>結束練習</button></div></div>`;
+}
+
+function answerQuiz(i) {
+  const st = jobs.quiz;
+  if (!st || !st.q || st.q.done) return;
+  st.q.done = true;
+  const right = st.q.opts[i].ok;
+  st.total += 1; st.right += right ? 1 : 0;
+  document.querySelectorAll('#quiz .opt').forEach((b, k) => b.classList.add(st.q.opts[k].ok ? 'right' : k === i ? 'wrong' : 'dim'));
+  const foot = document.querySelector('#quiz .quiz-foot');
+  foot.innerHTML = `<span>${right ? '答對了！' : '答錯了。'}<span class="note">答對 ${st.right} / ${st.total}</span></span>
+    <span><button class="chip" data-quiz-why="${st.q.about.id}">看說明</button> <button class="chip" data-quiz="${st.abbr}">下一題</button> <button class="chip" data-quiz-close>結束</button></span>`;
+}
+
 /* ---------- wiring ---------- */
 
 function setTab(name) {
@@ -618,6 +830,7 @@ function setTab(name) {
   if (name === 'search') $('#q').focus();
   if (name === 'tax' && !$('#tax-world').children.length) renderTax();
   if (name === 'news') renderNews();
+  if (name === 'jobs' && !$('#job-pick').children.length) renderJobs();
 }
 
 document.addEventListener('click', async (e) => {
@@ -625,6 +838,16 @@ document.addEventListener('click', async (e) => {
   if (!t) return;
   if (t.dataset.tab) setTab(t.dataset.tab);
   else if (t.dataset.world) toggleTaxWorld(Number(t.dataset.world));
+  else if (t.dataset.job) {
+    jobs.cur = jobs.cur === t.dataset.job ? null : t.dataset.job;
+    store.set('job', jobs.cur || '');
+    jobs.quiz = null;
+    renderJobs();
+  } else if (t.dataset.skill) showSkill(t.dataset.skill);
+  else if (t.dataset.quiz) nextQuiz(t.dataset.quiz);
+  else if (t.dataset.opt) answerQuiz(Number(t.dataset.opt));
+  else if (t.dataset.quizWhy) showSkill(t.dataset.quizWhy);
+  else if ('quizClose' in t.dataset) { jobs.quiz = null; $('#quiz').innerHTML = ''; }
   else if (t.dataset.tabLink) { e.preventDefault(); setTab(t.dataset.tabLink); }
   else if (t.dataset.mode) {
     state.mode = t.dataset.mode;
@@ -672,7 +895,7 @@ $('#server').addEventListener('change', () => {
   sel.innerHTML = state.weeks.weeks.map((w) => `<option value="${w.period}">第 ${w.period} 期｜${esc(w.theme)}</option>`).join('');
   const want = location.hash.slice(1);
   if (want && state.weeks.weeks.some((w) => String(w.period) === want)) sel.value = want;
-  if (want === 'tax' || want === 'news') setTab(want);   // the Discord tax / news posts link here
+  if (['tax', 'news', 'jobs'].includes(want)) setTab(want);   // the Discord posts link here
   $('#build-info').textContent = `資料更新：${new Date(state.weeks.generated).toLocaleString('zh-TW')}`;
   renderWeek();
   renderRules();

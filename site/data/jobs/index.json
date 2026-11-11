@@ -1,0 +1,154 @@
+{
+ "patch": "7.3",
+ "prev": "7.25",
+ "level": 100,
+ "jobs": [
+  {
+   "id": 19,
+   "abbr": "PLD",
+   "name": "騎士",
+   "role": "防護職業",
+   "changes": 0
+  },
+  {
+   "id": 21,
+   "abbr": "WAR",
+   "name": "戰士",
+   "role": "防護職業",
+   "changes": 0
+  },
+  {
+   "id": 32,
+   "abbr": "DRK",
+   "name": "暗黑騎士",
+   "role": "防護職業",
+   "changes": 0
+  },
+  {
+   "id": 37,
+   "abbr": "GNB",
+   "name": "絕槍戰士",
+   "role": "防護職業",
+   "changes": 0
+  },
+  {
+   "id": 24,
+   "abbr": "WHM",
+   "name": "白魔道士",
+   "role": "治療職業",
+   "changes": 1
+  },
+  {
+   "id": 28,
+   "abbr": "SCH",
+   "name": "學者",
+   "role": "治療職業",
+   "changes": 1
+  },
+  {
+   "id": 33,
+   "abbr": "AST",
+   "name": "占星術師",
+   "role": "治療職業",
+   "changes": 0
+  },
+  {
+   "id": 40,
+   "abbr": "SGE",
+   "name": "賢者",
+   "role": "治療職業",
+   "changes": 3
+  },
+  {
+   "id": 20,
+   "abbr": "MNK",
+   "name": "武僧",
+   "role": "近戰職業",
+   "changes": 8
+  },
+  {
+   "id": 22,
+   "abbr": "DRG",
+   "name": "龍騎士",
+   "role": "近戰職業",
+   "changes": 2
+  },
+  {
+   "id": 30,
+   "abbr": "NIN",
+   "name": "忍者",
+   "role": "近戰職業",
+   "changes": 5
+  },
+  {
+   "id": 34,
+   "abbr": "SAM",
+   "name": "武士",
+   "role": "近戰職業",
+   "changes": 5
+  },
+  {
+   "id": 39,
+   "abbr": "RPR",
+   "name": "奪魂者",
+   "role": "近戰職業",
+   "changes": 5
+  },
+  {
+   "id": 41,
+   "abbr": "VPR",
+   "name": "毒蛇劍士",
+   "role": "近戰職業",
+   "changes": 13
+  },
+  {
+   "id": 23,
+   "abbr": "BRD",
+   "name": "吟遊詩人",
+   "role": "遠程物理職業",
+   "changes": 6
+  },
+  {
+   "id": 31,
+   "abbr": "MCH",
+   "name": "機工士",
+   "role": "遠程物理職業",
+   "changes": 9
+  },
+  {
+   "id": 38,
+   "abbr": "DNC",
+   "name": "舞者",
+   "role": "遠程物理職業",
+   "changes": 0
+  },
+  {
+   "id": 25,
+   "abbr": "BLM",
+   "name": "黑魔道士",
+   "role": "遠程魔法職業",
+   "changes": 0
+  },
+  {
+   "id": 27,
+   "abbr": "SMN",
+   "name": "召喚士",
+   "role": "遠程魔法職業",
+   "changes": 14
+  },
+  {
+   "id": 35,
+   "abbr": "RDM",
+   "name": "赤魔道士",
+   "role": "遠程魔法職業",
+   "changes": 10
+  },
+  {
+   "id": 42,
+   "abbr": "PCT",
+   "name": "繪靈法師",
+   "role": "遠程魔法職業",
+   "changes": 11
+  }
+ ]
+}
