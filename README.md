@@ -25,6 +25,8 @@
 - `.github/workflows/update.yml` 每 12 小時重抓表格與 B 站攻略、重建資料（該週染色答案出來並通知後就停，等下週二換期再開始），有變動就 commit，Cloudflare 隨之重新部署；每週二另外重建道具資料。
 - Discord 通知：在 repo 的 Settings → Secrets and variables → Actions 新增 secret `DISCORD_WEBHOOK_URL`（頻道的 Webhook 網址），可另加 variable `SITE_URL`（網站網址）。新一期提示出來時通知一次，染色答案出來時再通知一次。
 - 市場稅率通知：`scripts/notify_tax.py` 每次排程（每 12 小時）向 Universalis 查利維坦、奧汀的市場稅率，和上次記在 `data/tax-state.json` 的不同才發一則 Discord。某個伺服器抓不到或沒人上傳（全部 0%）時那次跳過，不會誤報。要看別的伺服器，可加 variable `TAX_WORLDS`（Universalis 的伺服器編號，逗號分隔，例如 `4030,4032`）。
+- 官網公告：`scripts/notify_news.py` 跟稅率同一個排程，讀[台港澳官網](https://www.ffxiv.com.tw/web/news/news_list.aspx)最新公告前兩頁和「維護」分類，維護公告會打開內文讀「維護時間」。結果寫進 `site/data/news.json`（網站的「官方公告」分頁，以及一週內遊戲維護的預告橫幅；內容沒變就不寫）。Discord：有沒看過的公告發一則摘要，遊戲維護開始前 24 小時內再提醒一次（官網維護不提醒）。已通知過的公告記在 `data/news-state.json`；第一次執行不重發整頁，只列還沒結束的遊戲維護。
+- 市場價格：網站在台港澳模式下，從 Universalis 即時讀「陸行鳥」資料中心的最低價，顯示在裝備旁和道具詳細資料裡。Universalis 只收錄最新國際版還能交易的道具，台港澳還在用的各色染劑查不到價格。
 
 ## 本機建置
 
