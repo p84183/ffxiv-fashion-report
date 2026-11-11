@@ -153,3 +153,18 @@ details.card summary { color: var(--text); font-size: 14px; }
 }
 .fam { white-space: nowrap; }
 .note.warn { color: #b3261e; }
+
+.chip .price { color: var(--accent); font-size: 12px; }
+.market { margin: 0 0 10px; font-size: 14px; }
+.notice { margin: 12px 0 0; }
+.notice.now { background: #fbe4e1; color: #7a1b14; }
+@media (prefers-color-scheme: dark) { .notice.now { background: #4a1f1b; color: #f5cdc7; } }
+.news { display: grid; gap: 6px; }
+.news-row { display: grid; grid-template-columns: 88px 1fr; gap: 2px 12px; align-items: baseline; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+.news-row .date { color: var(--muted); font-size: 13px; }
+.news-row .when { grid-column: 2; font-size: 13px; }
+.news-row.past { opacity: .7; }
+.badge.c-maintain { background: #fbe4e1; color: #a1281f; }
+.badge.c-event { background: var(--accent-soft); color: var(--accent); }
+@media (prefers-color-scheme: dark) { .badge.c-maintain { background: #4a1f1b; color: #f5cdc7; } }
+@media (max-width: 520px) { .news-row { grid-template-columns: 1fr; } .news-row .when { grid-column: 1; } }

@@ -114,8 +114,9 @@ jobs:
           git pull --rebase -X theirs origin "$GITHUB_REF_NAME"
           git push
 
-  # Market tax rates (same Universalis data as the site's 市場稅率 tab). Runs on every
-  # schedule, even after the week is done, and posts to Discord only when they change.
+  # Market tax rates (same Universalis data as the site's 市場稅率 tab) and the 繁中
+  # official site's announcements. Runs on every schedule, even after the week is done,
+  # and posts to Discord only when something changes.
   tax:
     needs: [gate, build]
     if: ${{ !cancelled() }}
@@ -133,15 +134,26 @@ jobs:
           TAX_WORLDS: ${{ vars.TAX_WORLDS }}
         run: python3 scripts/notify_tax.py data/tax-state.json
 
-      - name: Commit tax state
+      # New posts → one Discord message; a game maintenance within 24h → one reminder.
+      # Writes site/data/news.json (the site's 官方公告 tab) only when the posts change.
+      - name: Check official announcements
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: python3 scripts/notify_news.py data/news-state.json site/data/news.json
+
+      - name: Commit tax and news state
         run: |
-          git add data/tax-state.json 2>/dev/null || true
+          for f in data/tax-state.json data/news-state.json site/data/news.json; do
+            if [ -e "$f" ]; then git add "$f"; fi
+          done
           if git diff --cached --quiet; then
-            echo "Tax rates unchanged; nothing to commit."
+            echo "Tax rates and announcements unchanged; nothing to commit."
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898333+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Update market tax state"
+          git commit -m "Update market tax and announcements"
           git pull --rebase -X theirs origin "$GITHUB_REF_NAME"
           git push

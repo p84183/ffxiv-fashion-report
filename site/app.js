@@ -99,7 +99,7 @@ function itemChip(id) {
   const it = state.items[id] || (state.allItems && state.allItems[id]);
   if (!it) return '';
   const missing = isTW() && it.notw ? '<span class="sub warn">台服未實裝</span>' : '';
-  return `<button class="chip" data-item="${id}">${esc(it.n)}<span class="sub">${esc(srcShort(it))}</span>${missing}</button>`;
+  return `<button class="chip" data-item="${id}">${esc(it.n)}<span class="sub">${esc(srcShort(it))}</span>${missing}${priceSlot(id)}</button>`;
 }
 
 function showItem(id) {
@@ -111,8 +111,10 @@ function showItem(id) {
   const el = $('#detail');
   el.innerHTML = `<div class="inner"><button class="close">關閉</button>
     <h2>${esc(it.n)}</h2><div class="alt">${esc(it.s || '')}${alt ? `｜${esc(alt)}` : ''}${it.notw ? '｜台港澳版尚未實裝' : ''}</div>
+    ${isTW() ? `<p class="market" data-market="${id}"><span class="note">市場價格載入中…</span></p>` : ''}
     ${src ? `<ul class="src">${src}</ul>` : '<p class="note">資料庫裡沒有這件的取得方式（可能是活動、特典或已絕版）。</p>'}</div>`;
   el.hidden = false;
+  if (isTW()) fillMarket(id);
 }
 
 /* ---------- weekly view ---------- */
@@ -310,6 +312,7 @@ function renderWeek() {
       ? `穿上下面 ${p.pick.length} 個部位的任一件裝備即可：基本分 ${p.base} + ${p.pick.map((s) => slotPoints(s.slot)).join(' + ')} = <b>${p.score} 分</b>。已依取得難易度排序，前面的最好拿。`
       : `目前能對應到道具的部位不夠 80 分（${p.score} 分），請改用上面的染色方案。`}</div>`
       + p.pick.map((s) => renderSlot(s, 4, week)).join('');
+    fillPrices();
   } else {
     // Only slots with a known matching item can actually be filled with gold gear.
     const missing = week.slots.filter((s) => !s.items.length).map((s) => SLOT_LABEL[s.slot] || s.slot);
@@ -328,6 +331,7 @@ function renderWeek() {
       + (weapon ? `<div class="slot">${slotHead('weapon', '<span class="hint">只看染色</span>')}${dyeTag(weapon)}</div>` : '')
       + (hasDye ? week.dyes.filter((d) => d.slot !== 'weapon' && !week.slots.some((s) => s.slot === d.slot))
         .map((d) => `<div class="slot">${slotHead(d.slot, '<span class="hint">只看染色</span>')}${dyeTag(d)}</div>`).join('') : '');
+    fillPrices();
   }
 
   // Slots shown above carry their own notes; the rest go here.
@@ -485,6 +489,127 @@ async function renderTaxWorlds() {
     }).join('')}</tr>`).join('')}</tbody></table>`).join('');
 }
 
+/* ---------- market prices ---------- */
+
+// Lowest listing on the 繁中服 data center, read live from Universalis like the tax tab.
+// Universalis only knows items that are tradable in the newest global patch, so the
+// per-colour dyes the 繁中 server still uses come back unresolved (no price).
+const MARKET_DC = '陸行鳥';
+const market = {};   // id → Promise of { price, world, hq, at } | { none: true, at } | null
+
+function priceSlot(id) {
+  return isTW() ? `<span class="price" data-price="${id}"></span>` : '';
+}
+
+function marketEntry(v) {
+  if (!v || !v.lastUploadTime) return null;   // nobody has ever uploaded this item
+  const l = (v.listings || [])[0];
+  return l ? { price: l.pricePerUnit, world: l.worldName, hq: l.hq, at: v.lastUploadTime } : { none: true, at: v.lastUploadTime };
+}
+
+function loadPrices(ids) {
+  const want = [...new Set(ids)].filter((id) => !(id in market));
+  for (let i = 0; i < want.length; i += 100) {
+    const chunk = want.slice(i, i + 100);
+    // Two or more ids give { items, unresolvedItems }; one id gives the item itself (404 if not tradable).
+    const url = `${UNIVERSALIS}/${encodeURIComponent(MARKET_DC)}/${chunk.join(',')}?listings=1&entries=0`;
+    const req = fetch(url).then(async (res) => {
+      if (res.status === 404 && chunk.length === 1) return {};   // the one item isn't tradable
+      if (!res.ok) throw new Error(res.status);
+      const d = await res.json();
+      return d.items ? d.items : { [d.itemID]: d };
+    }).catch(() => {
+      chunk.forEach((id) => delete market[id]);   // a failed request is retried next time
+      return null;
+    });
+    // undefined = the request failed; null = no price for this item.
+    chunk.forEach((id) => { market[id] = req.then((items) => (items ? marketEntry(items[id]) : undefined)); });
+  }
+  return Promise.all(ids.map((id) => market[id]));
+}
+
+const gil = (n) => `${n.toLocaleString()} 金幣`;
+function ago(ms) {
+  const h = (Date.now() - ms) / 3600000;
+  return h < 1 ? '1 小時內' : h < 48 ? `${Math.round(h)} 小時前` : `${Math.round(h / 24)} 天前`;
+}
+
+async function fillPrices() {
+  if (!isTW()) return;
+  const els = [...document.querySelectorAll('[data-price]:empty')];
+  if (!els.length) return;
+  const ids = els.map((el) => el.dataset.price);
+  const vals = await loadPrices(ids).catch(() => []);
+  els.forEach((el, i) => {
+    const v = vals[i];
+    if (!v || !isTW()) return;
+    el.textContent = v.none ? '市場無人上架' : `市場 ${v.price.toLocaleString()}`;
+    el.title = `${MARKET_DC}最低價，${ago(v.at)}更新（Universalis）`;
+  });
+}
+
+async function fillMarket(id) {
+  const [v] = await loadPrices([String(id)]).catch(() => [null]);
+  const el = document.querySelector(`[data-market="${id}"]`);
+  if (!el) return;
+  const link = `<a href="https://universalis.app/market/${id}" target="_blank" rel="noopener">Universalis</a>`;
+  el.innerHTML = v === undefined
+    ? '<span class="note">市場價格載入失敗，稍後再打開一次試試。</span>'
+    : !v
+    ? '<span class="note">市場價格：查不到（不能在市場交易，或 Universalis 沒有收錄，例如台港澳的各色染劑）。</span>'
+    : v.none
+      ? `市場價格：${MARKET_DC}目前沒有人上架<span class="note">（${ago(v.at)}更新，${link}）</span>`
+      : `市場價格：<b>${gil(v.price)}</b>起（${esc(v.world || MARKET_DC)}${v.hq ? '，HQ' : ''}）<span class="note">${ago(v.at)}更新，玩家上傳的資料，以遊戲內為準（${link}）</span>`;
+}
+
+/* ---------- official announcements ---------- */
+
+const NEWS_CAT = { event: '活動', update: '更新', maintain: '維護', other: '其他' };
+const WEEKDAY = '日一二三四五六';
+const news = { data: null };
+
+function loadNews() {
+  if (!news.data) news.data = getJSON('data/news.json').catch(() => ({ posts: [] }));
+  return news.data;
+}
+
+const isGameMaint = (p) => p.maint && !p.title.includes('官網');
+const reopened = (p) => p.title.includes('已開機');   // the post says the servers are back up
+
+function maintWhen(m) {
+  // Times are Taiwan time (UTC+8) whatever the viewer's clock says.
+  const tw = (iso) => { const d = new Date(new Date(iso).getTime() + 8 * 3600000); return { m: d.getUTCMonth() + 1, d: d.getUTCDate(), w: WEEKDAY[d.getUTCDay()], t: `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}` }; };
+  const s = tw(m.start); const e = tw(m.end);
+  return `${s.m}/${s.d}（${s.w}）${s.t}–${e.m === s.m && e.d === s.d ? '' : `${e.m}/${e.d} `}${e.t}`;
+}
+
+const newsUrl = (p) => `https://www.ffxiv.com.tw/web/news/news_content.aspx?id=${encodeURIComponent(p.id)}`;
+
+// A game maintenance that hasn't ended and starts within a week goes on top of every tab.
+async function renderNotice() {
+  const { posts } = await loadNews();
+  const now = Date.now();
+  const up = isTW() ? posts.filter((p) => isGameMaint(p) && !reopened(p) && new Date(p.maint.end) > now && new Date(p.maint.start) - now < 7 * 86400000)
+    .sort((a, b) => new Date(a.maint.start) - new Date(b.maint.start)) : [];
+  $('#notice').innerHTML = up.map((p) => {
+    const on = new Date(p.maint.start) <= now;
+    return `<div class="callout notice${on ? ' now' : ''}"><b>${on ? '維護中' : '維護預告'}</b>：${maintWhen(p.maint)}（台灣時間），期間無法登入遊戲。
+      <a href="${newsUrl(p)}" target="_blank" rel="noopener">${esc(p.title)}</a></div>`;
+  }).join('');
+}
+
+async function renderNews() {
+  const { posts } = await loadNews();
+  const now = Date.now();
+  $('#news-body').innerHTML = posts.length ? `<div class="news">${posts.map((p) => {
+    const when = p.maint
+      ? `<span class="when">${isGameMaint(p) ? '維護時間' : '官網維護（不影響遊戲）'}：${maintWhen(p.maint)}</span>` : '';
+    const past = p.maint && new Date(p.maint.end) < now ? ' past' : '';
+    return `<div class="news-row${past}"><span class="date">${esc(p.date.slice(5).replace('-', '/'))} <span class="badge c-${esc(p.cat)}">${NEWS_CAT[p.cat] || '其他'}</span></span>
+      <a href="${newsUrl(p)}" target="_blank" rel="noopener">${esc(p.title)}</a>${when}</div>`;
+  }).join('')}</div>` : '<p class="empty">目前沒有公告資料。</p>';
+}
+
 /* ---------- wiring ---------- */
 
 function setTab(name) {
@@ -492,6 +617,7 @@ function setTab(name) {
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
   if (name === 'search') $('#q').focus();
   if (name === 'tax' && !$('#tax-world').children.length) renderTax();
+  if (name === 'news') renderNews();
 }
 
 document.addEventListener('click', async (e) => {
@@ -508,6 +634,7 @@ document.addEventListener('click', async (e) => {
     const week = state.weeks.weeks.find((w) => String(w.period) === $('#week-select').value);
     const s = week.slots.find((x) => x.slot === t.dataset.more);
     t.closest('.slot').outerHTML = renderSlot(s, 0, week);
+    fillPrices();
   } else if (t.dataset.item) {
     if (!state.items[t.dataset.item] && !state.allItems) await ensureAllItems().catch(() => {});
     showItem(t.dataset.item);
@@ -527,6 +654,7 @@ $('#server').addEventListener('change', () => {
   store.set('server', state.server);
   renderWeek();
   renderRules();
+  renderNotice();
   if ($('#q').value) runSearch();
   if ($('#tax-world').children.length) renderTax();
 });
@@ -544,8 +672,9 @@ $('#server').addEventListener('change', () => {
   sel.innerHTML = state.weeks.weeks.map((w) => `<option value="${w.period}">第 ${w.period} 期｜${esc(w.theme)}</option>`).join('');
   const want = location.hash.slice(1);
   if (want && state.weeks.weeks.some((w) => String(w.period) === want)) sel.value = want;
-  if (want === 'tax') setTab('tax');   // the Discord tax post links here
+  if (want === 'tax' || want === 'news') setTab(want);   // the Discord tax / news posts link here
   $('#build-info').textContent = `資料更新：${new Date(state.weeks.generated).toLocaleString('zh-TW')}`;
   renderWeek();
   renderRules();
+  loadNews().then(renderNotice);
 }());
