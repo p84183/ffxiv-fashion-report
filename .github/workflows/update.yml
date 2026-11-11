@@ -69,10 +69,16 @@ jobs:
             curl -fsSL -o /tmp/tc745/$f.json https://raw.githubusercontent.com/ffxiv-teamcraft/ffxiv-teamcraft/f09c5c421c3f8829175fba9a9c852ac75a8888bc/libs/data/src/lib/json/$f.json
           done
           python scripts/build_items.py /tmp/tc/libs/data/src/lib/json /tmp/cn site/data /tmp/tc745
-          # Job skills: names from Teamcraft's 繁中 files, levels/combos/cooldowns from the
-          # mainland data at the same patch (build_jobs.py reads the repo's history for that).
+
+      # Job skills: names from Teamcraft's 繁中 files, levels/combos/cooldowns from the
+      # mainland data at the same patch (build_jobs.py reads the repo's history for that).
+      # A failure here keeps last week's skill data and doesn't hold up the fashion report.
+      - name: Rebuild job skill data
+        if: github.event.schedule == '41 9 * * 2' || inputs.rebuild_items
+        continue-on-error: true
+        run: |
           git clone -q --filter=blob:none --no-checkout https://github.com/thewakingsands/ffxiv-datamining-cn.git /tmp/cn-git
-          python scripts/build_jobs.py /tmp/cn-git /tmp/tc/libs/data/src/lib/json site/data
+          python scripts/build_jobs.py /tmp/cn-git /tmp/tc/libs/data/src/lib/json site/data || { git checkout -- site/data/jobs; exit 1; }
 
       - name: Fetch weekly videos (dye guide)
         continue-on-error: true   # bilibili may rate-limit; the cached data still builds
