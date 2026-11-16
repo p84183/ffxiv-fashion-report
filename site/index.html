@@ -9,16 +9,9 @@
 </head>
 <body>
 <header class="top">
-  <div class="title-row">
-    <h1>FFXIV 小幫手</h1>
-    <label class="server">伺服器
-      <select id="server"><option value="tw">台港澳（繁中）</option><option value="cn">國服</option></select>
-    </label>
-  </div>
+  <h1>FFXIV 小幫手</h1>
   <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="week" aria-selected="true">每週搭配</button>
-    <button role="tab" data-tab="search" aria-selected="false">裝備／染劑查詢</button>
-    <button role="tab" data-tab="rules" aria-selected="false">得分規則</button>
+    <button role="tab" data-tab="fashion" aria-selected="true">時尚品鑑</button>
     <button role="tab" data-tab="tax" aria-selected="false">市場稅率</button>
     <button role="tab" data-tab="jobs" aria-selected="false">職業技能</button>
     <button role="tab" data-tab="news" aria-selected="false">官方公告</button>
@@ -27,6 +20,16 @@
 
 <main>
   <div id="notice"></div>
+  <div id="fashion-bar" class="sub-bar">
+    <div class="seg subtabs" role="tablist">
+      <button role="tab" data-tab="week" aria-selected="true">每週搭配</button>
+      <button role="tab" data-tab="search" aria-selected="false">裝備／染劑查詢</button>
+      <button role="tab" data-tab="rules" aria-selected="false">得分規則</button>
+    </div>
+    <label class="server">伺服器
+      <select class="server-select"><option value="tw">台港澳（繁中）</option><option value="cn">國服</option></select>
+    </label>
+  </div>
   <section id="tab-week" class="panel">
     <div class="week-bar">
       <label>週次 <select id="week-select"></select></label>
@@ -61,7 +64,12 @@
   </section>
 
   <section id="tab-tax" class="panel" hidden>
-    <p class="note">點伺服器名稱可以增減要看的伺服器，選擇會記在這個瀏覽器。</p>
+    <div class="sub-bar">
+      <p class="note">點伺服器名稱可以增減要看的伺服器，選擇會記在這個瀏覽器。</p>
+      <label class="server">地區
+      <select class="server-select"><option value="tw">台港澳（繁中）</option><option value="cn">國服</option></select>
+    </label>
+    </div>
     <div id="tax-world" class="tax-pick"></div>
     <div id="tax-body"><p class="empty">載入中…</p></div>
     <h3>同資料中心的所有伺服器</h3>
@@ -85,8 +93,10 @@
 </main>
 
 <footer class="foot">
+  <details><summary>資料來源</summary>
   搭配資料來自 <a href="https://docs.qq.com/sheet/DY2lCeEpwemZESm5q">FF14 時尚品鑑往期統計</a>（游玩C哩醬等人整理）；裝備、染劑與技能資料來自 <a href="https://github.com/ffxiv-teamcraft/ffxiv-teamcraft">FFXIV Teamcraft</a> 與
   <a href="https://github.com/thewakingsands/ffxiv-datamining-cn">ffxiv-datamining-cn</a>；市場稅率與價格來自 <a href="https://universalis.app/">Universalis</a>；公告來自 <a href="https://www.ffxiv.com.tw/">FF14 繁體中文版官網</a>；技能圖示來自 <a href="https://v2.xivapi.com/">XIVAPI</a>。
+  </details>
   <span id="build-info"></span>
 </footer>
 <script src="app.js"></script>

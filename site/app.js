@@ -858,8 +858,17 @@ function answerQuiz(i) {
 
 /* ---------- wiring ---------- */
 
+// 時尚品鑑 holds three pages of its own; the other top tabs are one page each.
+const FASHION = ['week', 'search', 'rules'];
+let fashionPage = 'week';
+
 function setTab(name) {
-  document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  if (name === 'fashion') name = fashionPage;   // back to the page last open there
+  const inFashion = FASHION.includes(name);
+  if (inFashion) fashionPage = name;
+  document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === (inFashion ? 'fashion' : name))));
+  document.querySelectorAll('.subtabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  $('#fashion-bar').hidden = !inFashion;
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
   if (name === 'search') $('#q').focus();
   if (name === 'tax' && !$('#tax-world').children.length) renderTax();
@@ -907,16 +916,19 @@ $('#week-select').addEventListener('change', () => {
 $('#q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 200); });
 $('#slot-filter').addEventListener('change', runSearch);
 $('#has-src').addEventListener('change', runSearch);
-$('#server').value = state.server;
-$('#server').addEventListener('change', () => {
-  state.server = $('#server').value;
+// The switch sits on the two pages it affects (時尚品鑑 and 市場稅率); both copies stay in step.
+const serverSelects = [...document.querySelectorAll('.server-select')];
+serverSelects.forEach((el) => { el.value = state.server; });
+serverSelects.forEach((sel) => sel.addEventListener('change', () => {
+  state.server = sel.value;
+  serverSelects.forEach((el) => { el.value = state.server; });
   store.set('server', state.server);
   renderWeek();
   renderRules();
   renderNotice();
   if ($('#q').value) runSearch();
   if ($('#tax-world').children.length) renderTax();
-});
+}));
 
 (async function init() {
   try {

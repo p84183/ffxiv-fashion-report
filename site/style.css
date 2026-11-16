@@ -216,3 +216,11 @@ details.card summary { color: var(--text); font-size: 14px; }
 .chg-row { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 8px; align-items: start; }
 .chg-row .chg { margin: 0; }
 @media (max-width: 520px) { .chg-row { grid-template-columns: 1fr; } }
+
+/* 時尚品鑑's own pages and the server switch, under the top tabs */
+.sub-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 12px 0; }
+.sub-bar[hidden] { display: none; }
+.sub-bar .note { margin: 0; flex: 1 1 240px; }
+.subtabs button[aria-selected="true"] { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .1); }
+.foot details { margin-bottom: 6px; }
+.foot summary { cursor: pointer; }
