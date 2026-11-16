@@ -94,7 +94,7 @@ function shopWhere(s, item) {
       return `${esc(name)}${at ? `（${esc(at)}）` : ''}`;
     }
     const places = list.slice(0, WHERE_MAX).map((n) => `${esc(n[1])}${npcPos(n) ? `（${npcPos(n)}）` : ''}`).join('、');
-    return `${esc(name)} ${list.length} 處${outpost ? '（只有這些地點的有賣，三大主城的雜用商人不賣裝備）' : ''}：${places}${list.length > WHERE_MAX ? ' 等' : ''}`;
+    return `${esc(name)} ${list.length} 處${outpost ? '（三大主城的雜用商人不賣裝備）' : ''}：${places}${list.length > WHERE_MAX ? ' 等' : ''}`;
   });
   const more = lines.length > WHERE_MAX ? `<div class="where">等共 ${lines.length} 位商人</div>` : '';
   return lines.slice(0, WHERE_MAX).map((l) => `<div class="where">${l}</div>`).join('') + more;
