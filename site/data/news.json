@@ -1,6 +1,13 @@
 {
- "updated": "2026-11-16T14:26+08:00",
+ "updated": "2026-11-17T06:00+08:00",
  "posts": [
+  {
+   "num": 279,
+   "id": "mP15VV2rea",
+   "cat": "maintain",
+   "title": "11/18 GASH金流系統維護",
+   "date": "2026-11-16"
+  },
   {
    "num": 271,
    "id": "mP1gLBbkZa",
@@ -57,13 +64,6 @@
    "id": "45jX0JwOKm",
    "cat": "event",
    "title": "11/12 焰影燼途",
-   "date": "2026-11-04"
-  },
-  {
-   "num": 269,
-   "id": "mWNMN0wlV4",
-   "cat": "other",
-   "title": "巴哈姆特World、利維坦World及部分副本伺服器異常",
    "date": "2026-11-04"
   },
   {
@@ -138,17 +138,6 @@
    "cat": "maintain",
    "title": "伊弗利特臨時維護(已開機)",
    "date": "2026-06-28"
-  },
-  {
-   "num": 184,
-   "id": "oZJ8YYdgqeOw",
-   "cat": "maintain",
-   "title": "06/09 官網維護",
-   "date": "2026-06-08",
-   "maint": {
-    "start": "2026-06-09T10:00:00+08:00",
-    "end": "2026-06-09T10:30:00+08:00"
-   }
   }
  ]
 }
