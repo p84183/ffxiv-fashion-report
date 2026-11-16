@@ -533,7 +533,13 @@ function priceSlot(id) {
 function marketEntry(v) {
   if (!v || !v.lastUploadTime) return null;   // nobody has ever uploaded this item
   const l = (v.listings || [])[0];
-  return l ? { price: l.pricePerUnit, world: l.worldName, hq: l.hq, at: v.lastUploadTime } : { none: true, at: v.lastUploadTime };
+  // lastUploadTime is the newest upload from any of the 8 worlds. The price's own age is the
+  // upload time of the world the cheapest listing is on; "nobody is selling" is only as fresh
+  // as the world that was checked longest ago (worlds never uploaded are 0 and left out).
+  const times = v.worldUploadTimes || {};
+  const known = Object.values(times).filter(Boolean);
+  if (l) return { price: l.pricePerUnit, world: l.worldName, hq: l.hq, at: times[l.worldID] || v.lastUploadTime };
+  return { none: true, at: known.length ? Math.min(...known) : v.lastUploadTime };
 }
 
 function loadPrices(ids) {
@@ -578,7 +584,9 @@ async function fillPrices() {
     // The price is whatever a player last uploaded, so its age goes right next to it.
     el.textContent = `${v.none ? '市場無人上架' : `市場 ${v.price.toLocaleString()}`}・${ago(v.at)}${stale(v.at) ? '，可能過時' : ''}`;
     el.classList.toggle('stale', stale(v.at));
-    el.title = `${MARKET_LABEL}全部伺服器的最低價，${ago(v.at)}由玩家上傳（Universalis），不是即時價格`;
+    el.title = v.none
+      ? `${MARKET_LABEL}有資料的伺服器都沒有人上架，最舊的一筆資料是${ago(v.at)}上傳（Universalis），不是即時狀況`
+      : `${MARKET_LABEL}有資料的伺服器中的最低價${v.world ? `（在${v.world}）` : ''}，${ago(v.at)}由玩家上傳（Universalis），不是即時價格`;
   });
 }
 
@@ -592,7 +600,7 @@ async function fillMarket(id) {
     : !v
     ? '<span class="note">市場價格：查不到（不能在市場交易，或 Universalis 沒有收錄，例如台港澳的各色染劑）。</span>'
     : v.none
-      ? `市場價格：${MARKET_LABEL}目前沒有人上架<span class="note">（${ago(v.at)}更新${stale(v.at) ? '，可能過時' : ''}，${link}）</span>`
+      ? `市場價格：${MARKET_LABEL}目前沒有人上架<span class="note">（最舊的資料是${ago(v.at)}更新${stale(v.at) ? '，可能過時' : ''}，${link}）</span>`
       : `市場價格：${MARKET_LABEL}最低 <b>${gil(v.price)}</b>${v.world || v.hq ? `（${[v.world ? `在${esc(v.world)}` : '', v.hq ? 'HQ' : ''].filter(Boolean).join('，')}）` : ''}<span class="note">${ago(v.at)}更新${stale(v.at) ? '，可能過時' : ''}，玩家上傳的資料，以遊戲內為準（${link}）</span>`;
 }
 
@@ -896,7 +904,7 @@ document.addEventListener('click', async (e) => {
   else if (t.dataset.tabLink) { e.preventDefault(); setTab(t.dataset.tabLink); }
   else if (t.dataset.mode) {
     state.mode = t.dataset.mode;
-    document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', String(b === t)));
+    document.querySelectorAll('.seg [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b === t)));
     renderWeek();
   } else if (t.dataset.more) {
     const week = state.weeks.weeks.find((w) => String(w.period) === $('#week-select').value);
