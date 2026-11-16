@@ -43,7 +43,7 @@ def track(state_path, errors):
         if now - since >= ALERT_AFTER and not state.get('alerted') and url:
             msg = (f'時尚品鑑資料從 {since:%m/%d} 起核對不過，網站先停在上次正確的資料，'
                    f'表格修正後會自動恢復。技術細節：{errors[0]}')[:1900]
-            req = urllib.request.Request(url, data=json.dumps({'username': '時尚品鑑', 'content': msg}).encode('utf-8'),
+            req = urllib.request.Request(url, data=json.dumps({'username': 'FFXIV 小幫手', 'content': msg}).encode('utf-8'),
                                          headers={'Content-Type': 'application/json', 'User-Agent': 'ffxiv-fashion-report'})
             try:
                 urllib.request.urlopen(req, timeout=30).read()

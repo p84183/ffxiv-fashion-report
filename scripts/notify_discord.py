@@ -170,9 +170,9 @@ def main():
 
     link = f'{site}/#{week["period"]}' if site else None
     payload = {
-        'username': '時尚品鑑',
+        'username': 'FFXIV 小幫手',
         'embeds': [{
-            'title': f'第 {week["period"]} 期｜{week["theme"]}{suffix}',
+            'title': f'時尚品鑑 第 {week["period"]} 期｜{week["theme"]}{suffix}',
             **({'url': link} if link else {}),
             'description': f'國服 {week["date"]} 起的一週｜染劑為台港澳版'
                            + (f'\n滿分搭配、各裝備取得方式：{link}' if link else ''),

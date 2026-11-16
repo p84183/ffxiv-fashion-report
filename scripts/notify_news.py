@@ -115,7 +115,7 @@ def line(post):
 
 
 def send(url, title, desc, color, link):
-    payload = {'username': '時尚品鑑', 'embeds': [{
+    payload = {'username': 'FFXIV 小幫手', 'embeds': [{
         'title': title, 'description': desc[:4000], 'color': color, **({'url': link} if link else {}),
     }]}
     body = json.dumps(payload, ensure_ascii=False)
