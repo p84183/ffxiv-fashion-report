@@ -73,18 +73,45 @@ function ease(item) {
   return best;
 }
 
-function srcText(s) {
+// The three starting cities. Their 雜用商人 sell no gear (only the ones at outposts do),
+// and their gear vendors split the stock into level ranges on the talk menu.
+const CITY_PLACES = new Set(['利姆薩・羅敏薩上層甲板', '利姆薩・羅敏薩下層甲板', '格里達尼亞新街', '格里達尼亞舊街', '烏爾達哈現世回廊', '烏爾達哈來生回廊']);
+const inCity = (n) => CITY_PLACES.has(n[1]);
+const npcPos = (n) => (n[2] != null ? `X:${n[2]} Y:${n[3]}` : '');
+const WHERE_MAX = 8;
+
+// One line per vendor name: a named vendor with its place, or every place a generic
+// vendor (雜用商人, 防具商 …) stands at.
+function shopWhere(s, item) {
+  const groups = new Map();
+  (s.npc || []).forEach((n) => groups.set(n[0], [...(groups.get(n[0]) || []), n]));
+  const lines = [...groups].map(([name, list]) => {
+    // 雜用商人 stand in every city and outpost, but gear is only sold by the ones outside the three cities.
+    const outpost = name === '雜用商人' && item.s !== '染劑' && list.every((n) => n[1] && !inCity(n));
+    if (list.length === 1 && !outpost) {
+      const n = list[0];
+      const at = [n[4], [n[1], npcPos(n)].filter(Boolean).join(' ')].filter(Boolean).join('｜');
+      return `${esc(name)}${at ? `（${esc(at)}）` : ''}`;
+    }
+    const places = list.slice(0, WHERE_MAX).map((n) => `${esc(n[1])}${npcPos(n) ? `（${npcPos(n)}）` : ''}`).join('、');
+    return `${esc(name)} ${list.length} 處${outpost ? '（三大主城的雜用商人不賣裝備）' : ''}：${places}${list.length > WHERE_MAX ? ' 等' : ''}`;
+  });
+  const more = lines.length > WHERE_MAX ? `<div class="where">等共 ${lines.length} 位商人</div>` : '';
+  return lines.slice(0, WHERE_MAX).map((l) => `<div class="where">${l}</div>`).join('') + more;
+}
+
+// Returns HTML.
+function srcText(s, item) {
   switch (s.t) {
     case 'shop': {
-      const npc = (s.npc || [])[0];
-      const where = npc ? `${npc[0]}${npc[1] ? `（${npc[1]}${npc[2] != null ? ` X:${npc[2]} Y:${npc[3]}` : ''}）` : ''}` : '';
-      const more = s.npc && s.npc.length > 1 ? ` 等 ${s.npc.length} 處` : '';
-      const cost = (s.cost || []).map((c) => `${c[0]} ×${c[1].toLocaleString()}`).join('、');
-      return `${where}${more}${cost ? `｜${cost}` : ''}`;
+      const cost = (s.cost || []).map((c) => `${esc(c[0])} ×${c[1].toLocaleString()}`).join('、');
+      // The entry to pick on the vendor's talk menu; the city gear vendors' entries carry the level range.
+      const menu = s.name ? `<span class="menu">對話選單：${esc(s.name)}</span>` : '';
+      return `${cost}${menu}${shopWhere(s, item)}`;
     }
-    case 'craft': return `${s.job} Lv${s.lv}`;
-    case 'inst': case 'quest': case 'drop': case 'ach': case 'other': return s.name || '';
-    case 'mog': return s.price ? `$${s.price}` : '';
+    case 'craft': return esc(`${s.job} Lv${s.lv}`);
+    case 'inst': case 'quest': case 'drop': case 'ach': case 'other': return esc(s.name || '');
+    case 'mog': return s.price ? `$${esc(s.price)}` : '';
     default: return '';
   }
 }
@@ -106,7 +133,7 @@ function showItem(id) {
   const it = state.items[id] || (state.allItems && state.allItems[id]);
   if (!it) return;
   // Easiest first, same order as the rest of the site.
-  const src = [...(it.src || [])].sort((a, b) => ease({ src: [a] }) - ease({ src: [b] })).map((s) => `<li><span class="kind">${SRC_KIND[srcKind(s)] || s.t}</span>${esc(srcText(s))}${srcKind(s) === 'reclaim' ? '（需先從任務、成就等拿過）' : ''}</li>`).join('');
+  const src = [...(it.src || [])].sort((a, b) => ease({ src: [a] }) - ease({ src: [b] })).map((s) => `<li><span class="kind">${SRC_KIND[srcKind(s)] || s.t}</span>${srcKind(s) === 'reclaim' ? '<span class="note">（需先從任務、成就等拿過）</span>' : ''}${srcText(s, it)}</li>`).join('');
   const alt = [it.zh && it.zh !== it.n ? it.zh : '', it.en].filter(Boolean).join('／');
   const el = $('#detail');
   el.innerHTML = `<div class="inner"><button class="close">關閉</button>
@@ -835,6 +862,8 @@ function setTab(name) {
 
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('button, a');
+  // A click anywhere outside the open 取得方式 sheet closes it (a click on another item swaps it instead).
+  if (!$('#detail').hidden && !e.target.closest('#detail') && !(t && t.dataset.item)) $('#detail').hidden = true;
   if (!t) return;
   if (t.dataset.tab) setTab(t.dataset.tab);
   else if (t.dataset.world) toggleTaxWorld(Number(t.dataset.world));
