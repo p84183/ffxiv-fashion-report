@@ -89,7 +89,7 @@ def main():
               for w in fresh]
     link = f'{site}/#tax' if site else None
     payload = {
-        'username': '時尚品鑑',
+        'username': 'FFXIV 小幫手・市場稅率',
         'embeds': [{
             'title': '市場稅率更新',
             **({'url': link} if link else {}),

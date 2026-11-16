@@ -49,7 +49,7 @@ def main():
             + (f'\n每個技能改了什麼：{link}' if link else ''))
     if not changed:
         desc = f'{when}這次沒有職業技能變動。'
-    payload = {'username': '時尚品鑑', 'embeds': [{
+    payload = {'username': 'FFXIV 小幫手・職業技能', 'embeds': [{
         'title': f'職業技能調整：{idx["prev"]} → {idx["patch"]}', 'description': desc[:4000],
         'color': 0x6A1B9A, **({'url': link} if link else {}),
     }]}

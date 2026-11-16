@@ -522,6 +522,8 @@ async function renderTaxWorlds() {
 // Universalis only knows items that are tradable in the newest global patch, so the
 // per-colour dyes the 繁中 server still uses come back unresolved (no price).
 const MARKET_DC = '陸行鳥';
+// 陸行鳥 is the 繁中服's only data center (all 8 worlds), so its lowest price is the whole region's.
+const MARKET_LABEL = '繁中服';
 const market = {};   // id → Promise of { price, world, hq, at } | { none: true, at } | null
 
 function priceSlot(id) {
@@ -531,7 +533,13 @@ function priceSlot(id) {
 function marketEntry(v) {
   if (!v || !v.lastUploadTime) return null;   // nobody has ever uploaded this item
   const l = (v.listings || [])[0];
-  return l ? { price: l.pricePerUnit, world: l.worldName, hq: l.hq, at: v.lastUploadTime } : { none: true, at: v.lastUploadTime };
+  // lastUploadTime is the newest upload from any of the 8 worlds. The price's own age is the
+  // upload time of the world the cheapest listing is on; "nobody is selling" is only as fresh
+  // as the world that was checked longest ago (worlds never uploaded are 0 and left out).
+  const times = v.worldUploadTimes || {};
+  const known = Object.values(times).filter(Boolean);
+  if (l) return { price: l.pricePerUnit, world: l.worldName, hq: l.hq, at: times[l.worldID] || v.lastUploadTime };
+  return { none: true, at: known.length ? Math.min(...known) : v.lastUploadTime };
 }
 
 function loadPrices(ids) {
@@ -558,8 +566,11 @@ function loadPrices(ids) {
 const gil = (n) => `${n.toLocaleString()} 金幣`;
 function ago(ms) {
   const h = (Date.now() - ms) / 3600000;
-  return h < 1 ? '1 小時內' : h < 48 ? `${Math.round(h)} 小時前` : `${Math.round(h / 24)} 天前`;
+  return h < 1 ? '1 小時內' : h < 24 ? `${Math.floor(h)} 小時前` : `${Math.floor(h / 24)} 天前`;
 }
+
+// Uploads older than 3 days are shown greyed out as possibly outdated.
+const stale = (ms) => Date.now() - ms >= 3 * 86400000;
 
 async function fillPrices() {
   if (!isTW()) return;
@@ -570,8 +581,12 @@ async function fillPrices() {
   els.forEach((el, i) => {
     const v = vals[i];
     if (!v || !isTW()) return;
-    el.textContent = v.none ? '市場無人上架' : `市場 ${v.price.toLocaleString()}`;
-    el.title = `${MARKET_DC}最低價，${ago(v.at)}更新（Universalis）`;
+    // The price is whatever a player last uploaded, so its age goes right next to it.
+    el.textContent = `${v.none ? '市場無人上架' : `市場 ${v.price.toLocaleString()}`}・${ago(v.at)}${stale(v.at) ? '，可能過時' : ''}`;
+    el.classList.toggle('stale', stale(v.at));
+    el.title = v.none
+      ? `${MARKET_LABEL}有資料的伺服器都沒有人上架，最舊的一筆資料是${ago(v.at)}上傳（Universalis），不是即時狀況`
+      : `${MARKET_LABEL}有資料的伺服器中的最低價${v.world ? `（在${v.world}）` : ''}，${ago(v.at)}由玩家上傳（Universalis），不是即時價格`;
   });
 }
 
@@ -585,8 +600,8 @@ async function fillMarket(id) {
     : !v
     ? '<span class="note">市場價格：查不到（不能在市場交易，或 Universalis 沒有收錄，例如台港澳的各色染劑）。</span>'
     : v.none
-      ? `市場價格：${MARKET_DC}目前沒有人上架<span class="note">（${ago(v.at)}更新，${link}）</span>`
-      : `市場價格：<b>${gil(v.price)}</b>起（${esc(v.world || MARKET_DC)}${v.hq ? '，HQ' : ''}）<span class="note">${ago(v.at)}更新，玩家上傳的資料，以遊戲內為準（${link}）</span>`;
+      ? `市場價格：${MARKET_LABEL}目前沒有人上架<span class="note">（最舊的資料是${ago(v.at)}更新${stale(v.at) ? '，可能過時' : ''}，${link}）</span>`
+      : `市場價格：${MARKET_LABEL}最低 <b>${gil(v.price)}</b>${v.world || v.hq ? `（${[v.world ? `在${esc(v.world)}` : '', v.hq ? 'HQ' : ''].filter(Boolean).join('，')}）` : ''}<span class="note">${ago(v.at)}更新${stale(v.at) ? '，可能過時' : ''}，玩家上傳的資料，以遊戲內為準（${link}）</span>`;
 }
 
 /* ---------- official announcements ---------- */
@@ -851,8 +866,17 @@ function answerQuiz(i) {
 
 /* ---------- wiring ---------- */
 
+// 時尚品鑑 holds three pages of its own; the other top tabs are one page each.
+const FASHION = ['week', 'search', 'rules'];
+let fashionPage = 'week';
+
 function setTab(name) {
-  document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  if (name === 'fashion') name = fashionPage;   // back to the page last open there
+  const inFashion = FASHION.includes(name);
+  if (inFashion) fashionPage = name;
+  document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === (inFashion ? 'fashion' : name))));
+  document.querySelectorAll('.subtabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  $('#fashion-bar').hidden = !inFashion;
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
   if (name === 'search') $('#q').focus();
   if (name === 'tax' && !$('#tax-world').children.length) renderTax();
@@ -880,7 +904,7 @@ document.addEventListener('click', async (e) => {
   else if (t.dataset.tabLink) { e.preventDefault(); setTab(t.dataset.tabLink); }
   else if (t.dataset.mode) {
     state.mode = t.dataset.mode;
-    document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', String(b === t)));
+    document.querySelectorAll('.seg [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b === t)));
     renderWeek();
   } else if (t.dataset.more) {
     const week = state.weeks.weeks.find((w) => String(w.period) === $('#week-select').value);
@@ -900,16 +924,19 @@ $('#week-select').addEventListener('change', () => {
 $('#q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 200); });
 $('#slot-filter').addEventListener('change', runSearch);
 $('#has-src').addEventListener('change', runSearch);
-$('#server').value = state.server;
-$('#server').addEventListener('change', () => {
-  state.server = $('#server').value;
+// The switch sits on the two pages it affects (時尚品鑑 and 市場稅率); both copies stay in step.
+const serverSelects = [...document.querySelectorAll('.server-select')];
+serverSelects.forEach((el) => { el.value = state.server; });
+serverSelects.forEach((sel) => sel.addEventListener('change', () => {
+  state.server = sel.value;
+  serverSelects.forEach((el) => { el.value = state.server; });
   store.set('server', state.server);
   renderWeek();
   renderRules();
   renderNotice();
   if ($('#q').value) runSearch();
   if ($('#tax-world').children.length) renderTax();
-});
+}));
 
 (async function init() {
   try {

@@ -109,7 +109,6 @@ h3 { font-size: 16px; margin: 20px 0 8px; }
 .badge.b-video { background: var(--accent-soft); color: var(--accent); }
 .plan { display: grid; gap: 6px; }
 .plan-head { font-size: 15px; }
-.title-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
 .server { font-size: 14px; color: var(--muted); }
 .sub.warn { color: #b3261e; }
 .row .sub + .sub, .row span .sub { margin-left: 6px; }
@@ -157,6 +156,7 @@ details.card summary { color: var(--text); font-size: 14px; }
 .note.warn { color: #b3261e; }
 
 .chip .price { color: var(--accent); font-size: 12px; }
+.chip .price.stale { color: var(--muted); }
 .market { margin: 0 0 10px; font-size: 14px; }
 .notice { margin: 12px 0 0; }
 .notice.now { background: #fbe4e1; color: #7a1b14; }
@@ -215,3 +215,11 @@ details.card summary { color: var(--text); font-size: 14px; }
 .chg-row { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 8px; align-items: start; }
 .chg-row .chg { margin: 0; }
 @media (max-width: 520px) { .chg-row { grid-template-columns: 1fr; } }
+
+/* 時尚品鑑's own pages and the server switch, under the top tabs */
+.sub-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 12px 0; }
+.sub-bar[hidden] { display: none; }
+.sub-bar .note { margin: 0; flex: 1 1 240px; }
+.subtabs button[aria-selected="true"] { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .1); }
+.foot details { margin-bottom: 6px; }
+.foot summary { cursor: pointer; }

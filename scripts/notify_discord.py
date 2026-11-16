@@ -170,7 +170,7 @@ def main():
 
     link = f'{site}/#{week["period"]}' if site else None
     payload = {
-        'username': '時尚品鑑',
+        'username': 'FFXIV 小幫手・時尚品鑑',
         'embeds': [{
             'title': f'第 {week["period"]} 期｜{week["theme"]}{suffix}',
             **({'url': link} if link else {}),
