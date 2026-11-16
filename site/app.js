@@ -522,6 +522,8 @@ async function renderTaxWorlds() {
 // Universalis only knows items that are tradable in the newest global patch, so the
 // per-colour dyes the 繁中 server still uses come back unresolved (no price).
 const MARKET_DC = '陸行鳥';
+// 陸行鳥 is the 繁中服's only data center (all 8 worlds), so its lowest price is the whole region's.
+const MARKET_LABEL = '繁中服';
 const market = {};   // id → Promise of { price, world, hq, at } | { none: true, at } | null
 
 function priceSlot(id) {
@@ -558,8 +560,11 @@ function loadPrices(ids) {
 const gil = (n) => `${n.toLocaleString()} 金幣`;
 function ago(ms) {
   const h = (Date.now() - ms) / 3600000;
-  return h < 1 ? '1 小時內' : h < 48 ? `${Math.round(h)} 小時前` : `${Math.round(h / 24)} 天前`;
+  return h < 1 ? '1 小時內' : h < 24 ? `${Math.floor(h)} 小時前` : `${Math.floor(h / 24)} 天前`;
 }
+
+// Uploads older than 3 days are shown greyed out as possibly outdated.
+const stale = (ms) => Date.now() - ms >= 3 * 86400000;
 
 async function fillPrices() {
   if (!isTW()) return;
@@ -570,8 +575,10 @@ async function fillPrices() {
   els.forEach((el, i) => {
     const v = vals[i];
     if (!v || !isTW()) return;
-    el.textContent = v.none ? '市場無人上架' : `市場 ${v.price.toLocaleString()}`;
-    el.title = `${MARKET_DC}最低價，${ago(v.at)}更新（Universalis）`;
+    // The price is whatever a player last uploaded, so its age goes right next to it.
+    el.textContent = `${v.none ? '市場無人上架' : `市場 ${v.price.toLocaleString()}`}・${ago(v.at)}${stale(v.at) ? '，可能過時' : ''}`;
+    el.classList.toggle('stale', stale(v.at));
+    el.title = `${MARKET_LABEL}全部伺服器的最低價，${ago(v.at)}由玩家上傳（Universalis），不是即時價格`;
   });
 }
 
@@ -585,8 +592,8 @@ async function fillMarket(id) {
     : !v
     ? '<span class="note">市場價格：查不到（不能在市場交易，或 Universalis 沒有收錄，例如台港澳的各色染劑）。</span>'
     : v.none
-      ? `市場價格：${MARKET_DC}目前沒有人上架<span class="note">（${ago(v.at)}更新，${link}）</span>`
-      : `市場價格：<b>${gil(v.price)}</b>起（${esc(v.world || MARKET_DC)}${v.hq ? '，HQ' : ''}）<span class="note">${ago(v.at)}更新，玩家上傳的資料，以遊戲內為準（${link}）</span>`;
+      ? `市場價格：${MARKET_LABEL}目前沒有人上架<span class="note">（${ago(v.at)}更新${stale(v.at) ? '，可能過時' : ''}，${link}）</span>`
+      : `市場價格：${MARKET_LABEL}最低 <b>${gil(v.price)}</b>${v.world || v.hq ? `（${[v.world ? `在${esc(v.world)}` : '', v.hq ? 'HQ' : ''].filter(Boolean).join('，')}）` : ''}<span class="note">${ago(v.at)}更新${stale(v.at) ? '，可能過時' : ''}，玩家上傳的資料，以遊戲內為準（${link}）</span>`;
 }
 
 /* ---------- official announcements ---------- */

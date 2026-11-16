@@ -157,6 +157,7 @@ details.card summary { color: var(--text); font-size: 14px; }
 .note.warn { color: #b3261e; }
 
 .chip .price { color: var(--accent); font-size: 12px; }
+.chip .price.stale { color: var(--muted); }
 .market { margin: 0 0 10px; font-size: 14px; }
 .notice { margin: 12px 0 0; }
 .notice.now { background: #fbe4e1; color: #7a1b14; }
