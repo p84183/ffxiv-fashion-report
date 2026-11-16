@@ -104,7 +104,13 @@ jobs = load_loc(None, "job-name")
 shop_names = load_loc(None, "shops")
 
 
+# 三大主城（利姆薩・羅敏薩、格里達尼亞、烏爾達哈）的地點 ID，主城的商人排在前面。
+CITY_ZONES = {"28", "29", "40", "41", "52", "53"}
+CITY_PLACES = {pick(places.get(z, {})) for z in CITY_ZONES}
+
+
 def npc_info(nid):
+    """[名稱, 地點, x, y]，三大主城的商人多一欄頭銜；沒有位置資料的只有 [名稱]。"""
     n = npcs.get(str(nid))
     if not n:
         return None
@@ -113,7 +119,13 @@ def npc_info(nid):
         return None
     pos = n.get("position")
     if pos:
-        return [name, pick(places.get(str(pos["zoneid"]), {})), round(pos["x"], 1), round(pos["y"], 1)]
+        info = [name, pick(places.get(str(pos["zoneid"]), {})), round(pos["x"], 1), round(pos["y"], 1)]
+        # 主城的商人很多，附上頭銜（武器商、防具商…）比較好找。
+        title = n.get("title") or {}
+        title = TO_TW(title.get("tw") or title.get("zh") or "")
+        if title and str(pos["zoneid"]) in CITY_ZONES:
+            info.append(title)
+        return info
     return [name]
 
 
@@ -141,14 +153,29 @@ def add_shops(shops, only=None):
         add_shop(shop, only)
 
 
+def in_city(npc):
+    return len(npc) > 1 and npc[1] in CITY_PLACES
+
+
+def shop_name(shop):
+    """商人對話選單上的名稱，例如「購買武器（1～9級）」。"""
+    n = shop_names.get(str(shop["id"]), {})
+    return TO_TW(n.get("tw") or n.get("zh") or "")
+
+
 def add_shop(shop, only):
     npc_list, seen = [], set()
     for n in shop["npcs"]:
         info = npc_info(n)
-        if info and (info[0], info[1] if len(info) > 1 else "") not in seen:
-            seen.add((info[0], info[1] if len(info) > 1 else ""))
+        # 同名同地點、或站在同一個位置的（資料裡有些商人有繁、簡兩筆）只留一位。
+        keys = {(info[0], info[1] if len(info) > 1 else "")} if info else set()
+        if info and len(info) > 1:
+            keys.add(tuple(info[1:4]))
+        if info and not keys & seen:
+            seen |= keys
             npc_list.append(info)
-    npc_list = [x for x in npc_list if len(x) > 1][:3] or npc_list[:1]
+    npc_list = [x for x in npc_list if len(x) > 1] or npc_list[:1]
+    name = shop_name(shop)
     for tr in shop["trades"]:
         cost = [["金幣" if c["id"] == 1 else pick(item_name(c["id"])) or str(c["id"]), c["amount"]]
                 for c in tr["currencies"]]
@@ -156,7 +183,41 @@ def add_shop(shop, only):
             cost = [["軍票", c["amount"]] for c in tr["currencies"]]
         for got in tr["items"]:
             if only is None or str(got["id"]) in only:
-                add(got["id"], {"t": "shop", "npc": npc_list, "cost": cost})
+                src = {"t": "shop", "npc": npc_list, "cost": cost}
+                if name:
+                    src["name"] = name
+                add(got["id"], src)
+
+
+def merge_shops(srcs):
+    """同一件道具常由很多商人各自的商店販售（野外各據點的雜用商人每人一間）。
+    價格和選單名稱相同的併成一筆，列出所有商人；主城的商人、主城的那一筆排前面。
+    查不到商人的商店，在同價格還有別的商人時略過。"""
+    merged, out = {}, []
+    for s in srcs:
+        if s["t"] != "shop":
+            out.append(s)
+            continue
+        key = json.dumps([s["cost"], s.get("name")], ensure_ascii=False)
+        if key in merged:
+            m = merged[key]
+            # 同一個位置的商人只留一位（有些商人在資料裡有繁、簡兩筆）。
+            at = {tuple(n[1:4]) for n in m["npc"] if len(n) > 1}
+            m["npc"] = m["npc"] + [n for n in s["npc"] if n not in m["npc"] and tuple(n[1:4]) not in at]
+        else:
+            merged[key] = m = dict(s, npc=list(s["npc"]))
+            out.append(m)
+    priced = {json.dumps(s["cost"], ensure_ascii=False) for s in out if s["t"] == "shop" and s["npc"]}
+    out = [s for s in out if s["t"] != "shop" or s["npc"]
+           or json.dumps(s["cost"], ensure_ascii=False) not in priced]
+    for s in out:
+        if s["t"] == "shop":
+            s["npc"] = sorted(s["npc"], key=lambda n: not in_city(n))
+    shops_at = [i for i, s in enumerate(out) if s["t"] == "shop"]
+    ordered = sorted((out[i] for i in shops_at), key=lambda s: -sum(in_city(n) for n in s["npc"]))
+    for i, s in zip(shops_at, ordered):
+        out[i] = s
+    return out
 
 
 add_crafts(load("recipes-per-item.json"))
@@ -254,7 +315,7 @@ for iid, t in targets.items():
     if items_db[iid].get("dyeCount"):
         entry["dye"] = items_db[iid]["dyeCount"]  # dye channels; 0/absent = can't be dyed
     if sources.get(iid):
-        entry["src"] = sources[iid]
+        entry["src"] = merge_shops(sources[iid])
     out[iid] = entry
 
 os.makedirs(OUT_DIR, exist_ok=True)
