@@ -223,3 +223,14 @@ details.card summary { color: var(--text); font-size: 14px; }
 .subtabs button[aria-selected="true"] { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .1); }
 .foot details { margin-bottom: 6px; }
 .foot summary { cursor: pointer; }
+
+.opener { display: grid; gap: 4px; margin: 6px 0 12px; }
+.op-row { display: flex; align-items: flex-start; gap: 8px; }
+.op-row .skills { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.op-n { min-width: 3.2em; text-align: right; color: var(--muted); font-size: .85em; padding-top: 8px; }
+.weaves { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-left: 12px; }
+.weaves .skill { font-size: 13px; }
+.weave { font-size: .8em; color: var(--muted); margin-right: 2px; }
+.skill.plain { cursor: default; padding: 6px 10px; }
+.skill.plain .ic { display: none; }
+.or { font-size: .8em; color: var(--muted); margin: 0 2px; }

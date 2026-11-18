@@ -79,6 +79,7 @@ jobs:
         run: |
           git clone -q --filter=blob:none --no-checkout https://github.com/thewakingsands/ffxiv-datamining-cn.git /tmp/cn-git
           python scripts/build_jobs.py /tmp/cn-git /tmp/tc/libs/data/src/lib/json site/data || { git checkout -- site/data/jobs; exit 1; }
+          python scripts/build_openers.py /tmp/tc/libs/data/src/lib/json site/data || { git checkout -- site/data/jobs; exit 1; }
 
       - name: Fetch weekly videos (dye guide)
         continue-on-error: true   # bilibili may rate-limit; the cached data still builds
