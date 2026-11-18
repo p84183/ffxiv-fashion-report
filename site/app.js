@@ -670,6 +670,25 @@ const sec = (v) => (v >= 60 && v % 60 === 0 ? `${v / 60} 分鐘` : `${v} 秒`);
 const icon = (a) => (a.icon ? `<img class="ic" src="${esc(a.icon)}" alt="" loading="lazy" width="28" height="28">` : '<span class="ic"></span>');
 const skill = (a) => `<button class="skill" data-skill="${a.id}">${icon(a)}<span>${esc(a.n)}</span></button>`;
 
+let openersP = null;
+const loadOpeners = () => (openersP ||= getJSON('data/jobs/openers.json').catch((err) => { openersP = null; throw err; }));
+
+// Hand-transcribed standard opener (scripts/openers.py): ids are the job's skills; {n} is 爆發藥, 舞步 or a role action.
+function openerHtml(o, acts, patch) {
+  if (!o) return '';
+  const byId = new Map(acts.map((a) => [a.id, a]));
+  const tok = (t) => (typeof t === 'number' ? (byId.has(t) ? skill(byId.get(t)) : '')
+    : t.or ? t.or.map(tok).join('<span class="or">或</span>')
+    : `<span class="skill plain"><span>${esc(t.n)}</span></span>`);
+  const row = (n, html) => `<div class="op-row"><span class="op-n">${n}</span><div class="skills">${html}</div></div>`;
+  const pre = o.pre.length ? row('開打前', o.pre.map(tok).join('<span class="arrow">→</span>')) : '';
+  const steps = o.steps.map(([g, ws], i) => row(i + 1, tok(g) + (ws.length ? `<div class="weaves"><span class="weave">↳ 穿插</span>${ws.map(tok).join('')}</div>` : ''))).join('');
+  const newer = parseFloat(o.patch) > parseFloat(patch);
+  return `<h3>起手順序</h3><p class="note">滿級的標準起手：照編號放 GCD 技能（共用冷卻的招），「穿插」的能力技在這招和下一招之間按。「開打前」是倒數時先放的。
+    整理自 <a href="${esc(o.src)}" target="_blank" rel="noopener">The Balance</a> 的 ${esc(o.patch)} 版圖表，每一招都對過 ${esc(patch)} 版的技能資料。${newer
+    ? `<b>這張圖是 ${esc(o.patch)} 版的，比台港澳目前的 ${esc(patch)} 版新，部分順序可能還用不到。</b>` : ''}</p><div class="opener">${pre}${steps}</div>`;
+}
+
 function recastText(a) {
   if (a.gcd) return a.recast === 2.5 ? '共用 GCD' : `GCD ${a.recast} 秒`;
   return `冷卻 ${sec(a.recast)}${a.charges > 1 ? `，可累積 ${a.charges} 次` : ''}`;
@@ -777,7 +796,10 @@ async function renderJob(abbr) {
   }
   if (jobs.cur !== abbr) return;
   const idx = await loadJobIndex();
+  const openers = await loadOpeners().catch(() => ({}));
+  if (jobs.cur !== abbr) return;
   const acts = job.actions;
+  const opener = openerHtml(openers[abbr], acts, idx.patch);
   const chains = comboChains(acts);
   const comboHtml = chains.length
     ? chains.map((c) => `<div class="chain">${c.map(skill).join('<span class="arrow">→</span>')}</div>`).join('')
@@ -800,7 +822,8 @@ async function renderJob(abbr) {
   $('#job-body').innerHTML = `<div class="job-head"><h2>${esc(job.name)}</h2><button class="chip" data-quiz="${abbr}">技能練習</button></div>
     <div id="quiz"></div>
     <h3>連擊</h3><p class="note">照箭頭順序按，連擊才會成立（中斷或按錯會從頭開始）。點技能看說明。</p>${comboHtml}
-    <h3>爆發時機</h3><p class="note">7.x 的戰鬥節奏以 2 分鐘為一輪：冷卻 2 分鐘的增傷技能通常和隊伍的團輔一起放，1 分鐘的每分鐘放一次、到 2 分鐘時一起疊上去。下面依冷卻時間自動整理（也包含減傷、補血類，看說明分辨），實際起手順序請參考攻略。</p>${burstHtml}
+    <h3>爆發時機</h3><p class="note">7.x 的戰鬥節奏以 2 分鐘為一輪：冷卻 2 分鐘的增傷技能通常和隊伍的團輔一起放，1 分鐘的每分鐘放一次、到 2 分鐘時一起疊上去。下面依冷卻時間自動整理（也包含減傷、補血類，看說明分辨）。</p>${burstHtml}
+    ${opener}
     ${changeList}
     <h3>全部技能（依習得等級）</h3><p class="note">灰色的是升級後會被取代的技能。點一下看說明。</p><div class="acts">${rows}</div>`;
 }
