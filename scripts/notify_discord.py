@@ -4,7 +4,8 @@ Usage: DISCORD_WEBHOOK_URL=... [SITE_URL=...] python scripts/notify_discord.py <
 
 Sends once when a new week's hints appear (Tuesday) and once more when that
 week's dye answers arrive (Friday). <state.json> remembers what was sent.
-Does nothing when DISCORD_WEBHOOK_URL is unset.
+Does nothing when DISCORD_WEBHOOK_URL is unset. With DISCORD_RESEND=1 it ignores
+<state.json> and posts the latest week as a new message.
 """
 import hashlib
 import json
@@ -79,6 +80,8 @@ def main():
     items = json.load(open(f'{data_dir}/week-items.json', encoding='utf-8'))
     site = os.environ.get('SITE_URL', '').rstrip('/')
     state = json.load(open(state_path, encoding='utf-8')) if os.path.exists(state_path) else {}
+    if os.environ.get('DISCORD_RESEND') == '1':
+        state = {}
 
     week = weeks['weeks'][0]
     has_dyes = bool(week.get('dyes'))
