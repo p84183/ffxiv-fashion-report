@@ -123,7 +123,8 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ (github.event_name == 'schedule' || inputs.discord == 'prod') && secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL_DEV }}
           SITE_URL: ${{ vars.SITE_URL }}
-          DISCORD_RESEND: ${{ inputs.resend && '1' || '' }}
+          # Dev runs always post a new message: the stored message id belongs to the real channel.
+          DISCORD_RESEND: ${{ (inputs.resend || !(github.event_name == 'schedule' || inputs.discord == 'prod')) && '1' || '' }}
         run: python scripts/notify_discord.py site/data data/discord-state.json
 
       - name: Commit changes
