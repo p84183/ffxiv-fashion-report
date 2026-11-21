@@ -9,6 +9,15 @@ on:
         description: Also rebuild items.json / dyes.json from Teamcraft
         type: boolean
         default: false
+      discord:
+        description: 'Discord channel: dev (testing) or prod (the real channel)'
+        type: choice
+        options: [dev, prod]
+        default: dev
+      resend:
+        description: Post the latest week again as a new message (ignores what was already sent)
+        type: boolean
+        default: false
   schedule:
     # Every 12 hours until this week's dye answers are in and announced (they usually
     # come Friday but can slip to Saturday or later); after that the runs stop at the
@@ -22,6 +31,12 @@ permissions:
 concurrency:
   group: update-data
   cancel-in-progress: false
+
+# Only scheduled runs and manual runs that pick discord=prod post to the real channel;
+# every other run (manual testing, debugging) goes to the dev webhook. Dev runs don't
+# commit the "already sent" state files, so the real channel still gets each post.
+env:
+  DISCORD_PROD: ${{ github.event_name == 'schedule' || inputs.discord == 'prod' }}
 
 jobs:
   gate:
@@ -95,7 +110,7 @@ jobs:
       - name: Check weeks
         id: check
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ (github.event_name == 'schedule' || inputs.discord == 'prod') && secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL_DEV }}
         run: |
           python scripts/check_weeks.py data/sheet site/data --state data/check-state.json
           if grep -q '^ok=false' "$GITHUB_OUTPUT"; then
@@ -106,12 +121,19 @@ jobs:
         if: steps.check.outputs.ok == 'true'
         continue-on-error: true
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ (github.event_name == 'schedule' || inputs.discord == 'prod') && secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL_DEV }}
           SITE_URL: ${{ vars.SITE_URL }}
+          DISCORD_RESEND: ${{ inputs.resend && '1' || '' }}
         run: python scripts/notify_discord.py site/data data/discord-state.json
 
       - name: Commit changes
         run: |
+          # Dev runs: keep the real channel's "already sent" state as it was.
+          if [ "$DISCORD_PROD" != true ]; then
+            for f in data/discord-state.json data/check-state.json; do
+              if git cat-file -e "HEAD:$f" 2>/dev/null; then git checkout HEAD -- "$f"; else rm -f "$f"; fi
+            done
+          fi
           git add data site/data
           if git diff --cached --quiet -- data/sheet data/bilibili data/discord-state.json data/check-state.json site/data/items.json site/data/dyes.json site/data/jobs; then
             echo "Sheet and items unchanged; nothing to commit."
@@ -140,7 +162,7 @@ jobs:
       - name: Check tax rates
         continue-on-error: true
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ (github.event_name == 'schedule' || inputs.discord == 'prod') && secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL_DEV }}
           SITE_URL: ${{ vars.SITE_URL }}
           TAX_WORLDS: ${{ vars.TAX_WORLDS }}
         run: python3 scripts/notify_tax.py data/tax-state.json
@@ -150,7 +172,7 @@ jobs:
       - name: Check official announcements
         continue-on-error: true
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ (github.event_name == 'schedule' || inputs.discord == 'prod') && secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL_DEV }}
           SITE_URL: ${{ vars.SITE_URL }}
         run: python3 scripts/notify_news.py data/news-state.json site/data/news.json
 
@@ -158,12 +180,18 @@ jobs:
       - name: Announce job skill changes
         continue-on-error: true
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ (github.event_name == 'schedule' || inputs.discord == 'prod') && secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL_DEV }}
           SITE_URL: ${{ vars.SITE_URL }}
         run: python3 scripts/notify_jobs.py site/data data/jobs-state.json
 
       - name: Commit tax and news state
         run: |
+          # Dev runs: keep the real channel's "already sent" state as it was.
+          if [ "$DISCORD_PROD" != true ]; then
+            for f in data/tax-state.json data/news-state.json data/jobs-state.json; do
+              if git cat-file -e "HEAD:$f" 2>/dev/null; then git checkout HEAD -- "$f"; else rm -f "$f"; fi
+            done
+          fi
           for f in data/tax-state.json data/news-state.json data/jobs-state.json site/data/news.json; do
             if [ -e "$f" ]; then git add "$f"; fi
           done
