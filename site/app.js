@@ -219,18 +219,19 @@ function planDye(week) {
   for (const { gear, id } of tries) {
     const dyeable = !!(getItem(id) || {}).dye;
     const need = Math.max(0, Math.ceil((80 - base - slotPoints(gear.slot)) / 2));
-    const pick = pickSet(week.dyes.filter((d) => dyeable || d.slot !== gear.slot), need);
+    const pool = week.dyes.filter((d) => dyeable || d.slot !== gear.slot);
+    const pick = pickSet(pool, need);
     if (!pick) continue;
     const e = itemEase(id);
     const cost = [Math.max(e, pick.cost[0]), e + pick.cost[1]];
     if (!best || cost[0] < best.cost[0] || (cost[0] === best.cost[0] && cost[1] < best.cost[1])) {
-      best = { cost, plan: { base, gear, item: id, dyes: pick.set, score: base + slotPoints(gear.slot) + 2 * need } };
+      best = { cost, plan: { base, gear, item: id, dyes: pick.set, pool, score: base + slotPoints(gear.slot) + 2 * need } };
     }
   }
   const plans = best ? [best.plan] : [];
   const needOnly = Math.ceil((80 - base) / 2);
   const only = pickSet(week.dyes, needOnly);
-  if (only) plans.push({ base, gear: null, dyes: only.set, score: base + 2 * needOnly });
+  if (only) plans.push({ base, gear: null, dyes: only.set, pool: week.dyes, score: base + 2 * needOnly });
   return plans;
 }
 
@@ -246,6 +247,29 @@ function dyeLine(d, gear) {
     <span class="note">${it ? esc(it.n) : ''}${note ? `（${esc(note)}）` : ''}</span></div>`;
 }
 
+// One line per dye, except where other slots this week take the same dye: those become
+// one "pick any n" line (頭部／手部／腿部 任選 2 個部位染 木炭灰), since any of them scores the same.
+function dyeLines(p) {
+  const out = [];
+  const done = new Set();
+  for (const d of p.dyes) {
+    // Group by colour, not dye item: on the CN server most colours share 通用染劑.
+    const key = d.stain;
+    if (done.has(key)) continue;
+    const picked = p.dyes.filter((x) => x.stain === key);
+    const options = (p.pool || p.dyes).filter((x) => x.stain === key);
+    done.add(key);
+    if (options.length <= picked.length) { picked.forEach((x) => out.push(dyeLine(x, p.gear))); continue; }
+    const it = getItem(dyeItem(d));
+    const note = dyeNote(d);
+    const own = p.gear && options.some((x) => x.slot === p.gear.slot)
+      ? `（${SLOT_LABEL[p.gear.slot]}可以直接染上面那件）` : '';
+    out.push(`<div class="dye"><b>${options.map((x) => SLOT_LABEL[x.slot] || x.slot).join('／')}</b> 任選 ${picked.length} 個部位，穿任意可染色裝備染 ${dyeChip(d)}${esc(own)}
+    <span class="note">${it ? esc(it.n) : ''}${note ? `（${esc(note)}）` : ''}</span></div>`);
+  }
+  return out.join('');
+}
+
 function renderDyePlan(p) {
   const head = p.gear
     ? `1 件金牌裝備 + ${p.dyes.length} 個精準染色：${p.base} + ${slotPoints(p.gear.slot)} + ${p.dyes.map(() => 2).join(' + ')} = <b>${p.score} 分</b>`
@@ -257,7 +281,7 @@ function renderDyePlan(p) {
   // ease() below 10 means a gil shop sells it; say so when the plan needs anything harder.
   const hard = p.dyes.filter((d) => ease(getItem(dyeItem(d))) >= 10).map(dyeName);
   const warn = hard.length ? `<div class="note warn">注意：${[...new Set(hard)].map(esc).join('、')}不是金幣商店買得到的，取得方式見各行。</div>` : '';
-  return `<div class="card plan"><div class="plan-head">${head}</div>${warn}${gear}${p.dyes.map((d) => dyeLine(d, p.gear)).join('')}</div>`;
+  return `<div class="card plan"><div class="plan-head">${head}</div>${warn}${gear}${dyeLines(p)}</div>`;
 }
 
 function dyeFor(week, slot) {

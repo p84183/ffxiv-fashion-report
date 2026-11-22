@@ -161,21 +161,35 @@ def main():
             tries += [(g, ranked[0])] + ([(g, dyeable)] if dyeable and dyeable is not ranked[0] else [])
         for g, it in tries:
             need = max(0, math.ceil((80 - base - pts(g)) / 2))
-            got = pick_set([d for d in week['dyes'] if it.get('dye') or d['slot'] != g['slot']], need)
+            pool = [d for d in week['dyes'] if it.get('dye') or d['slot'] != g['slot']]
+            got = pick_set(pool, need)
             if got is None:
                 continue
             ok = got[1]
             e = tw_ease(it)
             cost = (max(e, got[0][0]), e + got[0][1])
             if plan is None or cost < plan[0]:
-                plan = (cost, g, it, ok, need)
+                plan = (cost, g, it, ok, need, pool)
         if plan:
-            _, gear, gear_item, chosen, need = plan
+            _, gear, gear_item, chosen, need, pool = plan
             lines = [f'**{label(gear["slot"])}** 穿 {gear_item["n"]} — {how(gear_item)}']
             # Same warning as the site: ease() 10 and up means no gil shop sells it.
             hard = lambda d: ease(items.get(str(d.get('item_tw') or d['item']))) >= 10
-            lines += [f'**{label(d["slot"])}** {"這件直接" if d["slot"] == gear["slot"] else "任意可染色裝備"}染 **{d.get("tw") or d["color"]}**（{d.get("note_tw") or "取得方式不明"}）'
-                      + ('⚠ 非金幣商店' if hard(d) else '') for d in chosen]
+            # As dyeLines() on the site: slots that take the same dye become one "pick any n" line.
+            done = set()
+            for d in chosen:
+                key = d.get('stain')  # by colour, as dyeLines() does
+                if key in done:
+                    continue
+                picked = [x for x in chosen if x.get('stain') == key]
+                options = [x for x in pool if x.get('stain') == key]
+                tail = f'**{d.get("tw") or d["color"]}**（{d.get("note_tw") or "取得方式不明"}）' + ('⚠ 非金幣商店' if hard(d) else '')
+                done.add(key)
+                if len(options) <= len(picked):
+                    lines += [f'**{label(x["slot"])}** {"這件直接" if x["slot"] == gear["slot"] else "任意可染色裝備"}染 ' + tail for x in picked]
+                    continue
+                own = f'（{label(gear["slot"])}可以直接染上面那件）' if any(x['slot'] == gear['slot'] for x in options) else ''
+                lines.append(f'**{"／".join(label(x["slot"]) for x in options)}** 任選 {len(picked)} 個部位，穿任意可染色裝備染 ' + tail + own)
             fields.append({'name': f'✅ 最簡單 80 分：{" + ".join([str(base), str(pts(gear))] + ["2"] * need)} = {base + pts(gear) + 2 * need} 分',
                            'value': '\n'.join(lines)[:1024]})
             has_plan = True
