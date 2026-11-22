@@ -248,22 +248,23 @@ function dyeLine(d, gear) {
 }
 
 // One line per dye, except where other slots this week take the same dye: those become
-// one "pick any n" line (頭部／手部／腿部 任選 2 件染 木炭灰), since any of them scores the same.
+// one "pick any n" line (頭部／手部／腿部 任選 2 個部位染 木炭灰), since any of them scores the same.
 function dyeLines(p) {
   const out = [];
   const done = new Set();
   for (const d of p.dyes) {
-    const key = dyeItem(d);
+    // Group by colour, not dye item: on the CN server most colours share 通用染劑.
+    const key = d.stain;
     if (done.has(key)) continue;
-    const picked = p.dyes.filter((x) => dyeItem(x) === key);
-    const options = (p.pool || p.dyes).filter((x) => dyeItem(x) === key);
+    const picked = p.dyes.filter((x) => x.stain === key);
+    const options = (p.pool || p.dyes).filter((x) => x.stain === key);
     done.add(key);
     if (options.length <= picked.length) { picked.forEach((x) => out.push(dyeLine(x, p.gear))); continue; }
-    const it = getItem(key);
+    const it = getItem(dyeItem(d));
     const note = dyeNote(d);
     const own = p.gear && options.some((x) => x.slot === p.gear.slot)
       ? `（${SLOT_LABEL[p.gear.slot]}可以直接染上面那件）` : '';
-    out.push(`<div class="dye"><b>${options.map((x) => SLOT_LABEL[x.slot] || x.slot).join('／')}</b> 任選 ${picked.length} 件，任意可染色裝備染 ${dyeChip(d)}${esc(own)}
+    out.push(`<div class="dye"><b>${options.map((x) => SLOT_LABEL[x.slot] || x.slot).join('／')}</b> 任選 ${picked.length} 個部位，穿任意可染色裝備染 ${dyeChip(d)}${esc(own)}
     <span class="note">${it ? esc(it.n) : ''}${note ? `（${esc(note)}）` : ''}</span></div>`);
   }
   return out.join('');

@@ -178,18 +178,18 @@ def main():
             # As dyeLines() on the site: slots that take the same dye become one "pick any n" line.
             done = set()
             for d in chosen:
-                key = dye_id(d)
+                key = d.get('stain')  # by colour, as dyeLines() does
                 if key in done:
                     continue
-                picked = [x for x in chosen if dye_id(x) == key]
-                options = [x for x in pool if dye_id(x) == key]
+                picked = [x for x in chosen if x.get('stain') == key]
+                options = [x for x in pool if x.get('stain') == key]
                 tail = f'**{d.get("tw") or d["color"]}**（{d.get("note_tw") or "取得方式不明"}）' + ('⚠ 非金幣商店' if hard(d) else '')
                 done.add(key)
                 if len(options) <= len(picked):
                     lines += [f'**{label(x["slot"])}** {"這件直接" if x["slot"] == gear["slot"] else "任意可染色裝備"}染 ' + tail for x in picked]
                     continue
                 own = f'（{label(gear["slot"])}可以直接染上面那件）' if any(x['slot'] == gear['slot'] for x in options) else ''
-                lines.append(f'**{"／".join(label(x["slot"]) for x in options)}** 任選 {len(picked)} 件，任意可染色裝備染 ' + tail + own)
+                lines.append(f'**{"／".join(label(x["slot"]) for x in options)}** 任選 {len(picked)} 個部位，穿任意可染色裝備染 ' + tail + own)
             fields.append({'name': f'✅ 最簡單 80 分：{" + ".join([str(base), str(pts(gear))] + ["2"] * need)} = {base + pts(gear) + 2 * need} 分',
                            'value': '\n'.join(lines)[:1024]})
             has_plan = True
