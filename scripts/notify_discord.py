@@ -8,6 +8,7 @@ Does nothing when DISCORD_WEBHOOK_URL is unset. With DISCORD_RESEND=1 it ignores
 <state.json> and posts the latest week as a new message.
 """
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -48,6 +49,19 @@ def ease(item):
             v = {'craft': 10, 'quest': 25, 'venture': 25, 'inst': 30, 'drop': 30, 'ach': 40, 'mog': 45}.get(s['t'], 50)
         best = min(best, v)
     return best
+
+
+# Same as CITY_PLACES in site/app.js: the three starting cities.
+CITY_PLACES = {'利姆薩・羅敏薩上層甲板', '利姆薩・羅敏薩下層甲板', '格里達尼亞新街', '格里達尼亞舊街', '烏爾達哈現世回廊', '烏爾達哈來生回廊'}
+
+
+def dye_rank(item):
+    """Same as dyeRank() in site/app.js: a gil-shop dye sold in the main cities beats
+    one only a single far-off vendor has, even at the same price."""
+    e = ease(item)
+    in_city = any(src_kind(s) == 'shop' and any(len(n) > 1 and n[1] in CITY_PLACES for n in s.get('npc') or [])
+                  for s in (item or {}).get('src', []))
+    return e + 0.5 if e < 10 and not in_city else e
 
 
 def tw_ease(item):
@@ -118,11 +132,24 @@ def main():
         # Easiest 80: one gold piece plus exact dyes (+2 each), as planDye() in site/app.js.
         # Rank dyes by the 繁中 server's per-colour dye: the CN 7.5 dye item is the same
         # for most colours, so ranking by it just picked slots in order.
-        dye_ease = lambda d: ease(items.get(str(d.get('item_tw') or d['item'])))
-        dyes = sorted(week['dyes'], key=dye_ease)
-        # Every hinted slot is tried as the gold piece, as planDye() does: the plan whose
-        # hardest step is easiest wins, then the easiest overall. The gold piece's own
-        # slot takes its dye only when that item can be dyed.
+        dye_id = lambda d: str(d.get('item_tw') or d['item'])
+        dye_ease = lambda d: dye_rank(items.get(dye_id(d)))
+
+        def pick_set(pool, n):
+            """Same as pickSet() in planDye(): hardest dye first, then the total, where a
+            gil-shop dye counts once per kind plus a little per extra slot and any other
+            dye costs its full rank per slot."""
+            top = None
+            for combo in itertools.combinations(pool, n):
+                kinds = {dye_id(d): dye_ease(d) for d in combo}
+                cheap = [v for v in kinds.values() if v < 10]
+                cost = (max(kinds.values(), default=0),
+                        sum(dye_ease(d) for d in combo if dye_ease(d) >= 10) + sum(cheap)
+                        + 0.2 * (sum(1 for d in combo if dye_ease(d) < 10) - len(cheap)))
+                if top is None or cost < top[0]:
+                    top = (cost, list(combo))
+            return top
+
         plan = None
         tries = []
         for g in (s for s in week['slots'] if s['items']):
@@ -134,11 +161,12 @@ def main():
             tries += [(g, ranked[0])] + ([(g, dyeable)] if dyeable and dyeable is not ranked[0] else [])
         for g, it in tries:
             need = max(0, math.ceil((80 - base - pts(g)) / 2))
-            ok = [d for d in dyes if it.get('dye') or d['slot'] != g['slot']][:need]
-            if len(ok) < need:
+            got = pick_set([d for d in week['dyes'] if it.get('dye') or d['slot'] != g['slot']], need)
+            if got is None:
                 continue
-            steps = [tw_ease(it)] + [dye_ease(d) for d in ok]
-            cost = (max(steps), sum(steps))
+            ok = got[1]
+            e = tw_ease(it)
+            cost = (max(e, got[0][0]), e + got[0][1])
             if plan is None or cost < plan[0]:
                 plan = (cost, g, it, ok, need)
         if plan:
