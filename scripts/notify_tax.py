@@ -8,6 +8,7 @@ keeps the last rates announced; a message goes out only when they differ.
 A world whose rates are all 0 (nobody has uploaded them) or that fails to load
 is left out of the comparison, so a bad fetch never sends a false update.
 Without DISCORD_WEBHOOK_URL it only prints what it would send and saves nothing.
+With DISCORD_RESEND=1 it posts even when nothing changed (dev/test runs).
 """
 import json
 import os
@@ -30,26 +31,39 @@ def get(path):
     return json.loads(urllib.request.urlopen(req, timeout=30).read())
 
 
-def label(v):
-    return '不減稅' if v >= NORMAL else f'減稅 {v}%'
+def reduced(rates):
+    """'水晶都 3%、舊薩雷安 3%' for the cities below the normal tax, cheapest first."""
+    cut = sorted((rates[k], i, name) for i, (k, name) in enumerate(CITIES) if rates[k] < NORMAL)
+    return '、'.join(f'{name} {v}%' for v, _, name in cut)
+
+
+def lowest(rates):
+    """'水晶都、舊薩雷安 3%' for the cheapest cities, or None when none is reduced."""
+    low = min(rates[k] for k, _ in CITIES)
+    if low >= NORMAL:
+        return None
+    return '、'.join(name for k, name in CITIES if rates[k] == low) + f' {low}%'
 
 
 def describe(rates, old):
-    """One line per city with a reduction or a change; the rest is summed up."""
-    lines, rest = [], 0
+    """What changed since the last post (🟢 lower / 🔴 higher), then where the tax is cut now."""
+    lines = []
     for key, name in CITIES:
         v, was = rates[key], (old or {}).get(key)
-        changed = was is not None and was != v
-        if v >= NORMAL and not changed:
-            rest += 1
-            continue
-        line = f'**{name}** {label(v)}' if v < NORMAL else f'{name} {label(v)}'
-        lines.append(line + (f'（原本{label(was)}）' if changed else ''))
-    if not lines:
-        return '所有城市都不減稅（5%）'
-    if rest:
-        lines.append('其他城市都不減稅')
+        if was is not None and was != v:
+            lines.append(f'{"🟢" if v < was else "🔴"} {name} {was}% → {v}%')
+    now = reduced(rates)
+    lines.append(f'目前減稅：{now}' if now else f'目前都沒減稅（{NORMAL}%）')
     return '\n'.join(lines)
+
+
+def headline(fresh, names):
+    """One line for the notification preview: the cheapest city on each world."""
+    parts = []
+    for w, rates in fresh.items():
+        low = lowest(rates)
+        parts.append(f'{names.get(int(w), w)} ' + (low or '都沒減稅'))
+    return '💰 最低稅：' + '｜'.join(parts)
 
 
 def main():
@@ -79,17 +93,18 @@ def main():
         fresh[str(w)] = {k: r[k] for k, _ in CITIES}
 
     changed = [w for w in fresh if fresh[w] != known.get(w)]
-    if not changed:
+    if not changed and not (fresh and os.environ.get('DISCORD_RESEND') == '1'):
         print('tax rates unchanged' if fresh else 'no tax rates available')
         return
 
     first = not known
-    fields = [{'name': names.get(int(w), w) + ('（有變動）' if w in changed and not first else ''),
+    fields = [{'name': names.get(int(w), w) + ('' if first else '（有變動）' if w in changed else '（沒變）'),
                'value': describe(fresh[w], None if first else known.get(w))[:1024], 'inline': True}
               for w in fresh]
     link = f'{site}/#tax' if site else None
     payload = {
         'username': 'FFXIV 小幫手・市場稅率',
+        'content': headline(fresh, names),
         'embeds': [{
             'title': '市場稅率更新',
             **({'url': link} if link else {}),
