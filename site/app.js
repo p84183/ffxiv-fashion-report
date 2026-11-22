@@ -146,6 +146,17 @@ function showItem(id) {
 
 /* ---------- weekly view ---------- */
 
+// Dye ranking for the 80-point plans: a gil-shop dye the main cities' general goods
+// vendors sell beats one only a single far-off vendor has (海霧藍 at the 蜥蜴人族 vendor
+// in 南薩納蘭), even at the same price.
+function soldInCity(item) {
+  return !!item && (item.src || []).some((s) => srcKind(s) === 'shop' && (s.npc || []).some(inCity));
+}
+function dyeRank(item) {
+  const e = ease(item);
+  return e < 10 && !soldInCity(item) ? e + 0.5 : e;
+}
+
 function slotPoints(slot) { return ACCESSORY.has(slot) ? 6 : 8; }
 
 function bestItems(slot) {
@@ -172,8 +183,28 @@ function plan80(week) {
 function planDye(week) {
   if (!week.dyes || !week.dyes.length) return null;
   const base = week.slots.some((s) => ACCESSORY.has(s.slot)) ? 70 : 68;
-  const dyeEase = (d) => ease(getItem(dyeItem(d)));
-  const dyes = [...week.dyes].sort((a, b) => dyeEase(a) - dyeEase(b));
+  const dyeEase = (d) => dyeRank(getItem(dyeItem(d)));
+  // The easiest set of n dyes from the slots allowed: the hardest dye first, then the
+  // total. A gil-shop dye counts once per kind (two slots of 木炭灰 is one trip), plus a
+  // little per extra slot; any other dye costs its full rank per slot, since each one
+  // takes another craft, venture or batch of tickets. Week slots stay in their order.
+  const pickSet = (pool, n) => {
+    let top = null;
+    const walk = (i, set) => {
+      if (set.length === n) {
+        const kinds = new Map(set.map((d) => [dyeItem(d), dyeEase(d)]));
+        const sum = set.reduce((x, d) => x + (dyeEase(d) < 10 ? 0 : dyeEase(d)), 0)
+          + [...kinds.values()].filter((v) => v < 10).reduce((x, y) => x + y, 0)
+          + 0.2 * (set.filter((d) => dyeEase(d) < 10).length - [...kinds.values()].filter((v) => v < 10).length);
+        const cost = [Math.max(0, ...kinds.values()), sum];
+        if (!top || cost[0] < top.cost[0] || (cost[0] === top.cost[0] && cost[1] < top.cost[1])) top = { cost, set: [...set] };
+        return;
+      }
+      for (let j = i; j <= pool.length - (n - set.length); j++) walk(j + 1, [...set, pool[j]]);
+    };
+    walk(0, []);
+    return top;
+  };
   // Try every hinted slot as the gold piece and keep the plan whose hardest step is
   // easiest (then the easiest overall): a gil-shop item on the legs can free the legs'
   // gil-shop dye, which beats an easier item that forces a crafted dye elsewhere.
@@ -188,17 +219,18 @@ function planDye(week) {
   for (const { gear, id } of tries) {
     const dyeable = !!(getItem(id) || {}).dye;
     const need = Math.max(0, Math.ceil((80 - base - slotPoints(gear.slot)) / 2));
-    const pickDyes = dyes.filter((d) => dyeable || d.slot !== gear.slot).slice(0, need);
-    if (pickDyes.length < need) continue;
-    const steps = [itemEase(id), ...pickDyes.map(dyeEase)];
-    const cost = [Math.max(...steps), steps.reduce((a, b) => a + b, 0)];
+    const pick = pickSet(week.dyes.filter((d) => dyeable || d.slot !== gear.slot), need);
+    if (!pick) continue;
+    const e = itemEase(id);
+    const cost = [Math.max(e, pick.cost[0]), e + pick.cost[1]];
     if (!best || cost[0] < best.cost[0] || (cost[0] === best.cost[0] && cost[1] < best.cost[1])) {
-      best = { cost, plan: { base, gear, item: id, dyes: pickDyes, score: base + slotPoints(gear.slot) + 2 * need } };
+      best = { cost, plan: { base, gear, item: id, dyes: pick.set, score: base + slotPoints(gear.slot) + 2 * need } };
     }
   }
   const plans = best ? [best.plan] : [];
   const needOnly = Math.ceil((80 - base) / 2);
-  if (dyes.length >= needOnly) plans.push({ base, gear: null, dyes: dyes.slice(0, needOnly), score: base + 2 * needOnly });
+  const only = pickSet(week.dyes, needOnly);
+  if (only) plans.push({ base, gear: null, dyes: only.set, score: base + 2 * needOnly });
   return plans;
 }
 
@@ -328,7 +360,7 @@ function renderWeek() {
     const alt = (dyePlans || []).filter((x) => !x.gear);
     const altHtml = alt.length ? `<details class="more-info"><summary>另一種：不穿金牌裝備、全靠染色（要的染劑較多，常有較難取得的）</summary>${alt.map(renderDyePlan).join('')}</details>` : '';
     const easy = dyePlans && dyePlans.length
-      ? `<h3>最簡單：裝備 + 染色</h3><p class="note">染劑依取得難易度挑選：金幣商店買得到的優先，其次是生產製作，雇員、商城、宇宙探索等排最後；不是金幣商店買得到的會另外標出。「任意可染色裝備」指該部位穿任何能染色的裝備即可。${isTW() ? '台港澳版用各色染劑，取得方式是國服 7.5 版之前的資訊，僅供參考。' : ''}</p>${main.map(renderDyePlan).join('')}${altHtml}`
+      ? `<h3>最簡單：裝備 + 染色</h3><p class="note">染劑依取得難易度挑選：金幣商店買得到的優先（三主城雜貨商有賣的又比只有偏遠商人賣的優先，幾個部位同一種染劑時也優先，只要買一種），其次是生產製作，雇員、商城、宇宙探索等排最後；不是金幣商店買得到的會另外標出。「任意可染色裝備」指該部位穿任何能染色的裝備即可。${isTW() ? '台港澳版用各色染劑，取得方式是國服 7.5 版之前的資訊，僅供參考。' : ''}</p>${main.map(renderDyePlan).join('')}${altHtml}`
       : week.dyes && week.dyes.length
         ? `<div class="callout">這期只有 ${week.dyes.length} 個部位有染色答案（${week.dyes.map((d) => `${SLOT_LABEL[d.slot] || d.slot} ${esc(dyeName(d))}`).join('、')}），不夠湊出「裝備 + 染色」的 80 分，請用下面的不染色方案。</div>`
         : `<div class="callout">${noDyes}${latest ? '公布後這裡會出現「1 件裝備 + 染色」的簡易 80 分方案。' : ''}</div>${renderDyeGuess(week)}`;
