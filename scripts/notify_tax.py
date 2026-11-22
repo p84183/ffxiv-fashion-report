@@ -32,8 +32,10 @@ def get(path):
 
 
 def describe(rates, old):
-    """One line per city with a reduction or a change ('5% → 3%'); the rest is summed up."""
+    """One line per city with a reduction or a change ('5% → 3%'); the rest is summed up.
+    Reduced cities are bold and the cheapest one(s) underlined."""
     lines, rest = [], 0
+    low = min(rates[k] for k, _ in CITIES)
     for key, name in CITIES:
         v, was = rates[key], (old or {}).get(key)
         changed = was is not None and was != v
@@ -41,7 +43,9 @@ def describe(rates, old):
             rest += 1
             continue
         text = f'{was}% → {v}%' if changed else f'{v}%'
-        lines.append(f'**{name}** {text}' if v < NORMAL else f'{name} {text}')
+        if v < NORMAL:   # reduced: bold; the cheapest city (or cities) also underlined
+            name = f'**__{name}__**' if v == low else f'**{name}**'
+        lines.append(f'{name} {text}')
     if not lines:
         return f'所有城市 {NORMAL}%（沒有減稅）'
     if rest:
