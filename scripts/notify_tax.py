@@ -8,6 +8,7 @@ keeps the last rates announced; a message goes out only when they differ.
 A world whose rates are all 0 (nobody has uploaded them) or that fails to load
 is left out of the comparison, so a bad fetch never sends a false update.
 Without DISCORD_WEBHOOK_URL it only prints what it would send and saves nothing.
+With DISCORD_RESEND=1 it posts even when nothing changed (dev/test runs).
 """
 import json
 import os
@@ -30,25 +31,25 @@ def get(path):
     return json.loads(urllib.request.urlopen(req, timeout=30).read())
 
 
-def label(v):
-    return '不減稅' if v >= NORMAL else f'減稅 {v}%'
-
-
 def describe(rates, old):
-    """One line per city with a reduction or a change; the rest is summed up."""
+    """One line per city with a reduction or a change ('5% → 3%'); the rest is summed up.
+    Reduced cities are bold and the cheapest one(s) underlined."""
     lines, rest = [], 0
+    low = min(rates[k] for k, _ in CITIES)
     for key, name in CITIES:
         v, was = rates[key], (old or {}).get(key)
         changed = was is not None and was != v
         if v >= NORMAL and not changed:
             rest += 1
             continue
-        line = f'**{name}** {label(v)}' if v < NORMAL else f'{name} {label(v)}'
-        lines.append(line + (f'（原本{label(was)}）' if changed else ''))
+        text = f'{was}% → {v}%' if changed else f'{v}%'
+        if v < NORMAL:   # reduced: bold; the cheapest city (or cities) also underlined
+            name = f'**__{name}__**' if v == low else f'**{name}**'
+        lines.append(f'{name} {text}')
     if not lines:
-        return '所有城市都不減稅（5%）'
+        return f'所有城市 {NORMAL}%（沒有減稅）'
     if rest:
-        lines.append('其他城市都不減稅')
+        lines.append(f'其他城市 {NORMAL}%')
     return '\n'.join(lines)
 
 
@@ -79,7 +80,7 @@ def main():
         fresh[str(w)] = {k: r[k] for k, _ in CITIES}
 
     changed = [w for w in fresh if fresh[w] != known.get(w)]
-    if not changed:
+    if not changed and not (fresh and os.environ.get('DISCORD_RESEND') == '1'):
         print('tax rates unchanged' if fresh else 'no tax rates available')
         return
 

@@ -166,6 +166,7 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ (github.event_name == 'schedule' || inputs.discord == 'prod') && secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL_DEV }}
           SITE_URL: ${{ vars.SITE_URL }}
           TAX_WORLDS: ${{ vars.TAX_WORLDS }}
+          DISCORD_RESEND: ${{ (inputs.resend || !(github.event_name == 'schedule' || inputs.discord == 'prod')) && '1' || '' }}
         run: python3 scripts/notify_tax.py data/tax-state.json
 
       # New posts → one Discord message; a game maintenance within 24h → one reminder.
