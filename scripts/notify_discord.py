@@ -8,6 +8,7 @@ Does nothing when DISCORD_WEBHOOK_URL is unset. With DISCORD_RESEND=1 it ignores
 <state.json> and posts the latest week as a new message.
 """
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -133,12 +134,18 @@ def main():
         # for most colours, so ranking by it just picked slots in order.
         dye_id = lambda d: str(d.get('item_tw') or d['item'])
         dye_ease = lambda d: dye_rank(items.get(dye_id(d)))
-        # On ties, a dye several slots share goes first, as planDye() does.
-        shared = lambda d: sum(dye_id(x) == dye_id(d) for x in week['dyes'])
-        dyes = sorted(week['dyes'], key=lambda d: (dye_ease(d), -shared(d)))
-        # Every hinted slot is tried as the gold piece, as planDye() does: the plan whose
-        # hardest step is easiest wins, then the easiest overall. The gold piece's own
-        # slot takes its dye only when that item can be dyed.
+
+        def pick_set(pool, n):
+            """Same as pickSet() in planDye(): hardest dye first, then each kind of dye
+            counted once, plus a little per extra slot."""
+            top = None
+            for combo in itertools.combinations(pool, n):
+                kinds = {dye_id(d): dye_ease(d) for d in combo}
+                cost = (max(kinds.values(), default=0), sum(kinds.values()) + 0.2 * (n - len(kinds)))
+                if top is None or cost < top[0]:
+                    top = (cost, list(combo))
+            return top
+
         plan = None
         tries = []
         for g in (s for s in week['slots'] if s['items']):
@@ -150,11 +157,12 @@ def main():
             tries += [(g, ranked[0])] + ([(g, dyeable)] if dyeable and dyeable is not ranked[0] else [])
         for g, it in tries:
             need = max(0, math.ceil((80 - base - pts(g)) / 2))
-            ok = [d for d in dyes if it.get('dye') or d['slot'] != g['slot']][:need]
-            if len(ok) < need:
+            got = pick_set([d for d in week['dyes'] if it.get('dye') or d['slot'] != g['slot']], need)
+            if got is None:
                 continue
-            steps = [tw_ease(it)] + [dye_ease(d) for d in ok]
-            cost = (max(steps), sum(steps))
+            ok = got[1]
+            e = tw_ease(it)
+            cost = (max(e, got[0][0]), e + got[0][1])
             if plan is None or cost < plan[0]:
                 plan = (cost, g, it, ok, need)
         if plan:

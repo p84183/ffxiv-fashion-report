@@ -184,9 +184,23 @@ function planDye(week) {
   if (!week.dyes || !week.dyes.length) return null;
   const base = week.slots.some((s) => ACCESSORY.has(s.slot)) ? 70 : 68;
   const dyeEase = (d) => dyeRank(getItem(dyeItem(d)));
-  // On ties, a dye several slots share goes first: one kind of dye to buy beats two.
-  const shared = (d) => week.dyes.filter((x) => dyeItem(x) === dyeItem(d)).length;
-  const dyes = [...week.dyes].sort((a, b) => dyeEase(a) - dyeEase(b) || shared(b) - shared(a));
+  // The easiest set of n dyes from the slots allowed: the hardest dye first, then the
+  // dyes to buy, each kind counted once (two slots of 木炭灰 is one trip, one dye), plus
+  // a little per extra slot. Week slots stay in their order.
+  const pickSet = (pool, n) => {
+    let top = null;
+    const walk = (i, set) => {
+      if (set.length === n) {
+        const kinds = new Map(set.map((d) => [dyeItem(d), dyeEase(d)]));
+        const cost = [Math.max(0, ...kinds.values()), [...kinds.values()].reduce((x, y) => x + y, 0) + 0.2 * (n - kinds.size)];
+        if (!top || cost[0] < top.cost[0] || (cost[0] === top.cost[0] && cost[1] < top.cost[1])) top = { cost, set: [...set] };
+        return;
+      }
+      for (let j = i; j <= pool.length - (n - set.length); j++) walk(j + 1, [...set, pool[j]]);
+    };
+    walk(0, []);
+    return top;
+  };
   // Try every hinted slot as the gold piece and keep the plan whose hardest step is
   // easiest (then the easiest overall): a gil-shop item on the legs can free the legs'
   // gil-shop dye, which beats an easier item that forces a crafted dye elsewhere.
@@ -201,17 +215,18 @@ function planDye(week) {
   for (const { gear, id } of tries) {
     const dyeable = !!(getItem(id) || {}).dye;
     const need = Math.max(0, Math.ceil((80 - base - slotPoints(gear.slot)) / 2));
-    const pickDyes = dyes.filter((d) => dyeable || d.slot !== gear.slot).slice(0, need);
-    if (pickDyes.length < need) continue;
-    const steps = [itemEase(id), ...pickDyes.map(dyeEase)];
-    const cost = [Math.max(...steps), steps.reduce((a, b) => a + b, 0)];
+    const pick = pickSet(week.dyes.filter((d) => dyeable || d.slot !== gear.slot), need);
+    if (!pick) continue;
+    const e = itemEase(id);
+    const cost = [Math.max(e, pick.cost[0]), e + pick.cost[1]];
     if (!best || cost[0] < best.cost[0] || (cost[0] === best.cost[0] && cost[1] < best.cost[1])) {
-      best = { cost, plan: { base, gear, item: id, dyes: pickDyes, score: base + slotPoints(gear.slot) + 2 * need } };
+      best = { cost, plan: { base, gear, item: id, dyes: pick.set, score: base + slotPoints(gear.slot) + 2 * need } };
     }
   }
   const plans = best ? [best.plan] : [];
   const needOnly = Math.ceil((80 - base) / 2);
-  if (dyes.length >= needOnly) plans.push({ base, gear: null, dyes: dyes.slice(0, needOnly), score: base + 2 * needOnly });
+  const only = pickSet(week.dyes, needOnly);
+  if (only) plans.push({ base, gear: null, dyes: only.set, score: base + 2 * needOnly });
   return plans;
 }
 
