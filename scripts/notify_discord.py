@@ -50,6 +50,19 @@ def ease(item):
     return best
 
 
+# Same as CITY_PLACES in site/app.js: the three starting cities.
+CITY_PLACES = {'利姆薩・羅敏薩上層甲板', '利姆薩・羅敏薩下層甲板', '格里達尼亞新街', '格里達尼亞舊街', '烏爾達哈現世回廊', '烏爾達哈來生回廊'}
+
+
+def dye_rank(item):
+    """Same as dyeRank() in site/app.js: a gil-shop dye sold in the main cities beats
+    one only a single far-off vendor has, even at the same price."""
+    e = ease(item)
+    in_city = any(src_kind(s) == 'shop' and any(len(n) > 1 and n[1] in CITY_PLACES for n in s.get('npc') or [])
+                  for s in (item or {}).get('src', []))
+    return e + 0.5 if e < 10 and not in_city else e
+
+
 def tw_ease(item):
     """Items the TW/HK/Macau servers don't have yet go last."""
     return ease(item) + (1000 if (item or {}).get('notw') else 0)
@@ -118,8 +131,11 @@ def main():
         # Easiest 80: one gold piece plus exact dyes (+2 each), as planDye() in site/app.js.
         # Rank dyes by the 繁中 server's per-colour dye: the CN 7.5 dye item is the same
         # for most colours, so ranking by it just picked slots in order.
-        dye_ease = lambda d: ease(items.get(str(d.get('item_tw') or d['item'])))
-        dyes = sorted(week['dyes'], key=dye_ease)
+        dye_id = lambda d: str(d.get('item_tw') or d['item'])
+        dye_ease = lambda d: dye_rank(items.get(dye_id(d)))
+        # On ties, a dye several slots share goes first, as planDye() does.
+        shared = lambda d: sum(dye_id(x) == dye_id(d) for x in week['dyes'])
+        dyes = sorted(week['dyes'], key=lambda d: (dye_ease(d), -shared(d)))
         # Every hinted slot is tried as the gold piece, as planDye() does: the plan whose
         # hardest step is easiest wins, then the easiest overall. The gold piece's own
         # slot takes its dye only when that item can be dyed.
