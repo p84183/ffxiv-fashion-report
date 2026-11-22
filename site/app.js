@@ -740,7 +740,7 @@ function openerHtml(o, acts, patch) {
   const pre = o.pre.length ? row('開打前', o.pre.map(tok).join('<span class="arrow">→</span>')) : '';
   const steps = o.steps.map(([g, ws], i) => row(i + 1, tok(g) + (ws.length ? `<div class="weaves"><span class="weave">↳ 穿插</span>${ws.map(tok).join('')}</div>` : ''))).join('');
   const newer = parseFloat(o.patch) > parseFloat(patch);
-  return `<h3>起手順序</h3><p class="note">滿級的標準起手：照編號放 GCD 技能（共用冷卻的招），「穿插」的能力技在這招和下一招之間按。「開打前」是倒數時先放的。
+  return `<h3>起手順序</h3><p class="note">點技能會在那一列下方顯示說明。滿級的標準起手：照編號放 GCD 技能（共用冷卻的招），「穿插」的能力技在這招和下一招之間按。「開打前」是倒數時先放的。
     整理自 <a href="${esc(o.src)}" target="_blank" rel="noopener">The Balance</a> 的 ${esc(o.patch)} 版圖表，每一招都對過 ${esc(patch)} 版的技能資料。${newer
     ? `<b>這張圖是 ${esc(o.patch)} 版的，比台港澳目前的 ${esc(patch)} 版新，部分順序可能還用不到。</b>` : ''}</p><div class="opener">${pre}${steps}</div>`;
 }
@@ -855,6 +855,7 @@ async function renderJob(abbr) {
   const openers = await loadOpeners().catch(() => ({}));
   if (jobs.cur !== abbr) return;
   const acts = job.actions;
+  jobs.acts = acts;
   const opener = openerHtml(openers[abbr], acts, idx.patch);
   const chains = comboChains(acts);
   const comboHtml = chains.length
@@ -884,13 +885,40 @@ async function renderJob(abbr) {
     <h3>全部技能（依習得等級）</h3><p class="note">灰色的是升級後會被取代的技能。點一下看說明。</p><div class="acts">${rows}</div>`;
 }
 
-function showSkill(id) {
-  const el = document.querySelector(`#job-body details[data-act="${id}"]`);
-  if (!el) return;
-  el.open = true;
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  el.classList.add('flash');
-  setTimeout(() => el.classList.remove('flash'), 1200);
+// A skill's details open in a panel right under the row that was clicked (opener step, combo
+// chain, burst group, quiz), like an item's 取得方式, so the page doesn't jump to the full list.
+function skillInfoHtml(a) {
+  return `<div class="skill-info" data-for="${a.id}"><div class="si-head">${icon(a)}<b>${esc(a.n)}</b><span class="lv">Lv${a.lv}</span>
+      <button class="si-close" aria-label="關閉">關閉</button></div>
+    <div class="meta">${a.cat}｜${a.cast ? `詠唱 ${a.cast} 秒` : '瞬發'}｜${recastText(a)}</div>
+    ${a.up ? `<p class="note up">Lv${a.up.lv} 起變成「${esc(a.up.n)}」，滿級時用不到這招。</p>` : ''}<p class="desc">${esc(a.desc)}</p>${changeHtml(a)}</div>`;
+}
+
+function closeSkillInfo() {
+  document.querySelectorAll('#job-body .skill-info').forEach((el) => el.remove());
+  document.querySelectorAll('#job-body .si-on').forEach((b) => b.classList.remove('si-on'));
+}
+
+function showSkill(id, btn) {
+  const a = (jobs.acts || []).find((x) => String(x.id) === String(id));
+  const anchor = btn && btn.closest('.op-row, .chain, .burst, .chg-row, .quiz-foot');
+  if (!a || !anchor) {   // no row to open under: fall back to the full list entry
+    const el = document.querySelector(`#job-body details[data-act="${id}"]`);
+    if (!el) return;
+    el.open = true;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1200);
+    return;
+  }
+  const again = btn.classList.contains('si-on');
+  closeSkillInfo();
+  if (again) return;   // a second click on the same button closes it
+  btn.classList.add('si-on');
+  anchor.insertAdjacentHTML('afterend', skillInfoHtml(a));
+  const panel = anchor.nextElementSibling;
+  const r = panel.getBoundingClientRect();
+  if (r.bottom > window.innerHeight) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 /* Practice: "what comes after X?" and "how long is X's cooldown?" from the job's own data. */
@@ -975,10 +1003,11 @@ document.addEventListener('click', async (e) => {
     store.set('job', jobs.cur || '');
     jobs.quiz = null;
     renderJobs();
-  } else if (t.dataset.skill) showSkill(t.dataset.skill);
+  } else if (t.dataset.skill) showSkill(t.dataset.skill, t);
+  else if (t.classList.contains('si-close')) closeSkillInfo();
   else if (t.dataset.quiz) nextQuiz(t.dataset.quiz);
   else if (t.dataset.opt) answerQuiz(Number(t.dataset.opt));
-  else if (t.dataset.quizWhy) showSkill(t.dataset.quizWhy);
+  else if (t.dataset.quizWhy) showSkill(t.dataset.quizWhy, t);
   else if ('quizClose' in t.dataset) { jobs.quiz = null; $('#quiz').innerHTML = ''; }
   else if (t.dataset.tabLink) { e.preventDefault(); setTab(t.dataset.tabLink); }
   else if (t.dataset.mode) {
