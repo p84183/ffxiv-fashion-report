@@ -136,12 +136,16 @@ def main():
         dye_ease = lambda d: dye_rank(items.get(dye_id(d)))
 
         def pick_set(pool, n):
-            """Same as pickSet() in planDye(): hardest dye first, then each kind of dye
-            counted once, plus a little per extra slot."""
+            """Same as pickSet() in planDye(): hardest dye first, then the total, where a
+            gil-shop dye counts once per kind plus a little per extra slot and any other
+            dye costs its full rank per slot."""
             top = None
             for combo in itertools.combinations(pool, n):
                 kinds = {dye_id(d): dye_ease(d) for d in combo}
-                cost = (max(kinds.values(), default=0), sum(kinds.values()) + 0.2 * (n - len(kinds)))
+                cheap = [v for v in kinds.values() if v < 10]
+                cost = (max(kinds.values(), default=0),
+                        sum(dye_ease(d) for d in combo if dye_ease(d) >= 10) + sum(cheap)
+                        + 0.2 * (sum(1 for d in combo if dye_ease(d) < 10) - len(cheap)))
                 if top is None or cost < top[0]:
                     top = (cost, list(combo))
             return top

@@ -185,14 +185,18 @@ function planDye(week) {
   const base = week.slots.some((s) => ACCESSORY.has(s.slot)) ? 70 : 68;
   const dyeEase = (d) => dyeRank(getItem(dyeItem(d)));
   // The easiest set of n dyes from the slots allowed: the hardest dye first, then the
-  // dyes to buy, each kind counted once (two slots of 木炭灰 is one trip, one dye), plus
-  // a little per extra slot. Week slots stay in their order.
+  // total. A gil-shop dye counts once per kind (two slots of 木炭灰 is one trip), plus a
+  // little per extra slot; any other dye costs its full rank per slot, since each one
+  // takes another craft, venture or batch of tickets. Week slots stay in their order.
   const pickSet = (pool, n) => {
     let top = null;
     const walk = (i, set) => {
       if (set.length === n) {
         const kinds = new Map(set.map((d) => [dyeItem(d), dyeEase(d)]));
-        const cost = [Math.max(0, ...kinds.values()), [...kinds.values()].reduce((x, y) => x + y, 0) + 0.2 * (n - kinds.size)];
+        const sum = set.reduce((x, d) => x + (dyeEase(d) < 10 ? 0 : dyeEase(d)), 0)
+          + [...kinds.values()].filter((v) => v < 10).reduce((x, y) => x + y, 0)
+          + 0.2 * (set.filter((d) => dyeEase(d) < 10).length - [...kinds.values()].filter((v) => v < 10).length);
+        const cost = [Math.max(0, ...kinds.values()), sum];
         if (!top || cost[0] < top.cost[0] || (cost[0] === top.cost[0] && cost[1] < top.cost[1])) top = { cost, set: [...set] };
         return;
       }
