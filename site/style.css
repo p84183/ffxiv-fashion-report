@@ -234,3 +234,14 @@ details.card summary { color: var(--text); font-size: 14px; }
 .skill.plain { cursor: default; padding: 6px 10px; }
 .skill.plain .ic { display: none; }
 .or { font-size: .8em; color: var(--muted); margin: 0 2px; }
+/* Skill details opened in place under an opener step / combo chain / burst group. */
+.skill.si-on, .chip.si-on { border-color: var(--accent); background: var(--accent-soft); }
+.skill-info { border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; padding: 6px 10px 8px; margin: 2px 0 8px; font-size: 14px; }
+.opener .skill-info { margin-left: calc(3.2em + 8px); }
+.skill-info .si-head { display: flex; align-items: center; gap: 8px; }
+.skill-info .lv, .skill-info .meta { color: var(--muted); font-size: 13px; }
+.skill-info .si-close { margin-left: auto; font: inherit; font-size: 13px; color: var(--accent); background: none; border: 0; cursor: pointer; padding: 2px 4px; }
+.skill-info .desc { white-space: pre-wrap; margin: 6px 0 2px; }
+.skill-info .up { margin: 4px 0 0; }
+.skill-info .chg { margin: 6px 0 0; background: var(--card); }
+@media (max-width: 520px) { .opener .skill-info { margin-left: 0; } }
