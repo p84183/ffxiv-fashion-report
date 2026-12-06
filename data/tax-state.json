@@ -1,13 +1,13 @@
 {
  "rates": {
   "4030": {
-   "Crystarium": 5,
+   "Crystarium": 3,
    "Gridania": 5,
-   "Ishgard": 3,
-   "Kugane": 3,
+   "Ishgard": 5,
+   "Kugane": 5,
    "Limsa Lominsa": 5,
    "Old Sharlayan": 5,
-   "Tuliyollal": 3,
+   "Tuliyollal": 5,
    "Ul'dah": 5
   },
   "4032": {
