@@ -89,6 +89,13 @@ jobs:
           done
           python scripts/build_items.py /tmp/tc/libs/data/src/lib/json /tmp/cn site/data /tmp/tc745
 
+      # 製作計算機：繁中客戶端的配方、採集點和 NPC 商店價格（Teamcraft 已在上一步下載）。
+      # 失敗時保留上週的資料，不影響時尚品鑑。
+      - name: Rebuild crafting data
+        if: github.event.schedule == '41 9 * * 2' || inputs.rebuild_items
+        continue-on-error: true
+        run: python scripts/build_craft.py /tmp/tc/libs/data/src/lib/json site/data /tmp/tc745 || { git checkout -- site/data/craft.json; exit 1; }
+
       # Job skills: names from Teamcraft's 繁中 files, levels/combos/cooldowns from the
       # mainland data at the same patch (build_jobs.py reads the repo's history for that).
       # A failure here keeps last week's skill data and doesn't hold up the fashion report.
@@ -140,7 +147,7 @@ jobs:
             done
           fi
           git add data site/data
-          if git diff --cached --quiet -- data/sheet data/bilibili data/discord-state.json data/check-state.json site/data/items.json site/data/dyes.json site/data/jobs; then
+          if git diff --cached --quiet -- data/sheet data/bilibili data/discord-state.json data/check-state.json site/data/items.json site/data/dyes.json site/data/craft.json site/data/jobs; then
             echo "Sheet and items unchanged; nothing to commit."
             exit 0
           fi
