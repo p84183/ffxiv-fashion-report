@@ -31,7 +31,7 @@ a { color: var(--accent); }
 main, .top, .foot { max-width: 920px; margin: 0 auto; padding: 0 16px; }
 .top { padding-top: 20px; }
 h1 { font-size: 22px; margin: 0 0 12px; }
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; white-space: nowrap; }
 .tabs button, .seg button {
   font: inherit; color: var(--muted); background: none; border: 0; cursor: pointer;
   padding: 8px 14px;
@@ -39,7 +39,7 @@ h1 { font-size: 22px; margin: 0 0 12px; }
 .tabs button[aria-selected="true"] { color: var(--text); border-bottom: 2px solid var(--accent); font-weight: 600; }
 .panel { padding: 16px 0 32px; }
 .week-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
-select, input[type="search"] {
+select, input[type="search"], input[type="number"] {
   font: inherit; color: var(--text); background: var(--card);
   border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
 }
@@ -127,7 +127,7 @@ h3 { font-size: 16px; margin: 20px 0 8px; }
 .tax-table td.na { opacity: .5; }
 .tabs { overflow-x: auto; }
 .tabs button { white-space: nowrap; }
-@media (max-width: 520px) { .tabs button { padding: 8px 9px; } }
+@media (max-width: 520px) { .tabs { gap: 0; } .tabs button { padding: 8px 6px; font-size: 15px; flex: none; } }
 .tax-pick { display: grid; gap: 6px; margin-bottom: 12px; }
 .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .tax-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
@@ -245,3 +245,36 @@ details.card summary { color: var(--text); font-size: 14px; }
 .skill-info .up { margin: 4px 0 0; }
 .skill-info .chg { margin: 6px 0 0; background: var(--card); }
 @media (max-width: 520px) { .opener .skill-info { margin-left: 0; } }
+
+/* ---------- crafting calculator ---------- */
+.craft-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.craft-bar #craft-q { flex: 1 1 240px; }
+#craft-qty { width: 5em; }
+#craft-results { margin-top: 8px; }
+.craft-sum h3 { margin: 0 0 4px; }
+.craft-cmp th { text-align: left; font-weight: normal; color: var(--muted); padding: 2px 12px 2px 0; }
+.num { text-align: right; white-space: nowrap; }
+.craft-list { border-collapse: collapse; font-size: 14px; width: 100%; }
+.craft-list th, .craft-list td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.craft-list td.num, .craft-list th.num { text-align: right; }
+.craft-list td:first-child { white-space: nowrap; }
+.tag { display: inline-block; background: var(--chip); border-radius: 6px; padding: 0 6px; font-size: 13px; white-space: nowrap; }
+.tag.craft { background: var(--accent-soft); }
+.tag.warn, .note.warn { color: #b3261e; }
+.note.stale { opacity: .6; }
+button.link { font: inherit; font-size: 13px; background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; }
+.craft-tree { font-size: 14px; }
+.craft-tree ul { list-style: none; margin: 0; padding-left: 18px; border-left: 1px dashed var(--line); }
+.craft-tree .node { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; padding: 3px 0; }
+.craft-tree .cost { margin-left: auto; color: var(--muted); white-space: nowrap; }
+.craft-make { margin: 0; padding-left: 20px; font-size: 14px; }
+@media (max-width: 520px) {
+  /* Each material becomes a small card: name, amount and subtotal on top, how to get it below. */
+  .craft-list thead { display: none; }
+  .craft-list tr { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .craft-list td, .craft-list th { border: 0; padding: 0 4px; }
+  .craft-list td:nth-child(2)::before { content: "×"; }
+  .craft-list td:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
+  .craft-list td:first-child { white-space: normal; }
+  .craft-list tfoot th[colspan] { grid-column: 1 / 3; }
+}
