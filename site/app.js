@@ -710,73 +710,86 @@ function craftIds(id, seen = new Set(), depth = 0) {
 }
 
 // Cheapest way to buy one: NPC gil shop or market lowest listing. null = no price known.
+// A 部族商人 (s[5]) needs tribe reputation first, so its price only counts when nothing else has one.
 function buyCost(id) {
   const it = cItem(id);
   const opts = [];
-  if (it.s) opts.push({ unit: it.s[0], how: 'npc' });
+  if (it.s && !it.s[5]) opts.push({ unit: it.s[0], how: 'npc' });
   const v = craft.prices[id];
-  if (v && !v.none) opts.push({ unit: v.price, how: 'market', at: v.at });
-  opts.sort((a, b) => a.unit - b.unit);
+  if (v && !v.none) opts.push({ unit: v.price, how: 'market' });
+  if (!opts.length && it.s) opts.push({ unit: it.s[0], how: 'npc', tribe: true });
+  opts.sort((x, y) => x.unit - y.unit);
   return opts[0] || null;
 }
 
-// Per-unit plan for one item: { how: 'craft'|'npc'|'market'|'gather'|'none', unit, missing:Set }.
-// missing = materials somewhere below with no price, so the unit cost leaves them out.
-function plan(id, memo = {}, path = new Set()) {
-  if (memo[id]) return memo[id];
+// Cheapest way to get q of an item: { how: 'craft'|'npc'|'market'|'gather'|'none', cost, unit, missing }.
+// Crafting counts whole batches (a recipe that makes 3 costs the same for 1 as for 3), and
+// wins only when every material is priced and it really is cheaper. missing = unpriced materials.
+function best(id, q, memo, path = new Set()) {
+  const key = `${id}|${q}`;
+  if (memo[key]) return memo[key];
   const it = cItem(id);
   const buy = buyCost(id);
+  const bought = buy && { ...buy, cost: buy.unit * q, missing: new Set() };
   let made = null;
   const r = recipeOf(id);
   if (r && !path.has(id) && path.size < MAX_DEPTH) {
     path.add(id);
-    let sum = 0;
+    const n = Math.ceil(q / r[3]);
+    let cost = 0;
     const missing = new Set();
     for (const [i, amt] of r[4]) {
-      const p = plan(String(i), memo, path);
-      sum += p.unit * amt;
-      p.missing.forEach((m) => missing.add(m));
+      const c = best(String(i), n * amt, memo, path);
+      cost += c.cost;
+      c.missing.forEach((m) => missing.add(m));
     }
     path.delete(id);
-    made = { how: 'craft', unit: sum / r[3], missing };
+    made = { how: 'craft', cost, missing };
   }
-  const buyPlan = buy && { ...buy, missing: new Set() };
   const force = craft.force[id];
   let p;
   if (force === 'craft' && made) p = made;
-  else if (force === 'buy' && buyPlan) p = buyPlan;
-  // Crafting wins only when every material is priced and it really is cheaper.
-  else if (made && (!buyPlan || (!made.missing.size && made.unit < buyPlan.unit))) p = made;
-  else if (buyPlan) p = buyPlan;
-  else if (it.g || it.f) p = { how: 'gather', unit: 0, missing: new Set() };
-  else p = { how: 'none', unit: 0, missing: new Set([id]) };
-  p.canCraft = !!made;
-  p.canBuy = !!buyPlan;
-  memo[id] = p;
+  else if (force === 'buy' && bought) p = bought;
+  else if (made && (!bought || (!made.missing.size && made.cost < bought.cost))) p = made;
+  else if (bought) p = bought;
+  else if (it.g || it.f) p = { how: 'gather', cost: 0, missing: new Set() };
+  else p = { how: 'none', cost: 0, missing: new Set([id]) };
+  p = { ...p, canCraft: !!made, canBuy: !!bought };
+  memo[key] = p;
   return p;
 }
 
-// Total of each material over the whole tree; a crafted item is made in whole batches (yields).
-function shoppingList(root, qty, memo) {
-  const order = [];
-  const seen = new Set();
-  const visit = (id, depth) => {
-    if (seen.has(id)) return;
-    seen.add(id);
-    if (memo[id].how === 'craft' && depth < MAX_DEPTH) recipeOf(id)[4].forEach(([i]) => visit(String(i), depth + 1));
-    order.push(id);
-  };
-  visit(root, 0);
-  const need = { [root]: qty };
-  const crafts = {};
-  for (const id of order.reverse()) {   // parents before their materials
-    if (!need[id] || memo[id].how !== 'craft') continue;
-    const r = recipeOf(id);
-    const n = Math.ceil(need[id] / r[3]);
-    crafts[id] = n;
-    for (const [i, amt] of r[4]) need[i] = (need[i] || 0) + n * amt;
+// Decide every item from the total amount the whole tree needs of it. Items are taken in
+// order of their longest recipe path from the top, so all of an item's users come first.
+function planAll(root, qty) {
+  const lvl = { [root]: 0 };
+  let changed = true;
+  for (let round = 0; changed && round <= MAX_DEPTH; round++) {
+    changed = false;
+    for (const [id, l] of Object.entries(lvl)) {
+      const r = recipeOf(id);
+      if (!r || l >= MAX_DEPTH) continue;
+      for (const [i] of r[4]) {
+        const k = String(i);
+        if (!(k in lvl) || lvl[k] < l + 1) { lvl[k] = l + 1; changed = true; }
+      }
+    }
   }
-  return { need, crafts, order };
+  const order = Object.keys(lvl).sort((x, y) => lvl[x] - lvl[y]);
+  const memo = {};
+  const need = { [root]: qty };
+  const dec = {};
+  const crafts = {};
+  for (const id of order) {
+    if (!need[id]) continue;
+    const p = best(id, need[id], memo);
+    dec[id] = p;
+    if (p.how !== 'craft') continue;
+    const r = recipeOf(id);
+    crafts[id] = Math.ceil(need[id] / r[3]);
+    for (const [i, amt] of r[4]) need[i] = (need[i] || 0) + crafts[id] * amt;
+  }
+  return { need, dec, crafts, order };
 }
 
 const ET_HOURS = (spawns) => spawns.map((h) => `${h}:00`).join('、');
@@ -793,18 +806,18 @@ function gatherWhere(it) {
   }
   return out;
 }
-const npcAt = (s) => `${s[1]}（${s[2]} X:${s[3]} Y:${s[4]}）${s[5] ? '，友好部族商人，要先提升聲望' : ''}`;
+const npcAt = (s) => `${s[1]}（${s[2]} X:${s[3]} Y:${s[4]}）${s[5] ? '，部族商人，可能要先提升友好部族聲望才買得到' : ''}`;
 const npcWhere = (s) => `NPC 商店 ${gilN(s[0])} 金幣：${npcAt(s)}`;
 
 const gilN = (n) => Math.round(n).toLocaleString();
 function priceAge(id) {
   const v = craft.prices[id];
-  return v && !v.none ? `<span class="note${stale(v.at) ? ' stale' : ''}">・${ago(v.at)}${stale(v.at) ? '，可能過時' : ''}</span>` : '';
+  return v && !v.none ? `<span class="note${stale(v.at) ? ' stale' : ''}">・${ago(v.at)}更新${stale(v.at) ? '，可能過時' : ''}</span>` : '';
 }
 function howTag(id, p) {
   const it = cItem(id);
   if (p.how === 'craft') { const r = recipeOf(id); return `<span class="tag craft">自己做・${esc(jobName(r[1]))} ${r[2]} 級</span>`; }
-  if (p.how === 'npc') return `<span class="tag">NPC 買 ${gilN(p.unit)}</span>`;
+  if (p.how === 'npc') return `<span class="tag">NPC 買 ${gilN(p.unit)}${p.tribe ? '（部族商人）' : ''}</span>`;
   if (p.how === 'market') return `<span class="tag">市場買 ${gilN(p.unit)}</span>${priceAge(id)}`;
   if (p.how === 'gather') return '<span class="tag">自己採集（沒有市價，不計成本）</span>';
   return `<span class="tag warn">${it.m ? '市場查不到價格' : '不能在市場交易'}</span>`;
@@ -816,15 +829,22 @@ function flipBtn(id, p) {
   return '';
 }
 
-function treeHtml(id, qty, memo, depth) {
-  const p = memo[id];
+// Returns [html, cost]. A crafted item's cost is its whole batches, i.e. the sum of its materials.
+function treeHtml(id, qty, dec, depth) {
+  const p = dec[id];
   const it = cItem(id);
   const r = p.how === 'craft' && depth < MAX_DEPTH ? recipeOf(id) : null;
   const n = r ? Math.ceil(qty / r[3]) : 0;
+  let cost = p.how === 'craft' ? 0 : p.unit ? p.unit * qty : 0;
+  let kids = '';
+  if (r) {
+    const parts = r[4].map(([i, amt]) => treeHtml(String(i), n * amt, dec, depth + 1));
+    cost = parts.reduce((sum, [, c]) => sum + c, 0);
+    kids = `<ul>${parts.map(([h]) => `<li>${h}</li>`).join('')}</ul>`;
+  }
   const batch = r && r[3] > 1 ? `<span class="note">（一次做 ${r[3]} 個，做 ${n} 次）</span>` : '';
-  const cost = p.how === 'none' || depth === 0 ? '' : `<span class="cost">${gilN(p.unit * qty)}</span>`;
-  const kids = r ? `<ul>${r[4].map(([i, amt]) => `<li>${treeHtml(String(i), n * amt, memo, depth + 1)}</li>`).join('')}</ul>` : '';
-  return `<div class="node"><span class="nm">${esc(it.n)} ×${qty}</span> ${howTag(id, p)}${batch} ${flipBtn(id, p)}${cost}</div>${kids}`;
+  const shown = p.how === 'none' || depth === 0 ? '' : `<span class="cost">${gilN(cost)}</span>`;
+  return [`<div class="node"><span class="nm">${esc(it.n)} ×${qty}</span> ${howTag(id, p)}${batch} ${flipBtn(id, p)}${shown}</div>${kids}`, cost];
 }
 
 async function renderCraft() {
@@ -840,17 +860,15 @@ async function renderCraft() {
     if (root !== craft.id) return;   // another item was picked meanwhile
   }
   const failed = want.filter((id) => !(id in craft.prices)).length;
-  const memo = {};
-  plan(root, memo);
   const qty = craft.qty;
-  const { need, crafts, order } = shoppingList(root, qty, memo);
+  const { need, dec: memo, crafts, order } = planAll(root, qty);
   const r = recipeOf(root);
 
   // Cost of making it = what you pay for everything bought, from the batched totals.
-  const leaves = order.filter((id) => memo[id].how !== 'craft' && need[id])
-    .sort((a, b) => memo[b].unit * need[b] - memo[a].unit * need[a]);   // the costly ones first
+  const leaves = order.filter((id) => memo[id] && memo[id].how !== 'craft')
+    .sort((a, b) => memo[b].cost - memo[a].cost);   // the costly ones first
   const missing = leaves.filter((id) => memo[id].how === 'none');
-  const makeCost = leaves.reduce((s, id) => s + memo[id].unit * need[id], 0);
+  const makeCost = leaves.reduce((sum, id) => sum + memo[id].cost, 0);
   const sell = craft.prices[root];
   const mkt = sell && !sell.none ? sell.price * qty : null;
   const npc = cItem(root).s ? cItem(root).s[0] * qty : null;
@@ -872,7 +890,7 @@ async function renderCraft() {
     // Two gathering spots are plenty for a shopping list.
     const spots = gatherWhere(it);
     const where = [it.s ? npcWhere(it.s) : '', ...spots.slice(0, 2).map((g) => `可採集：${g}`), spots.length > 2 ? `另有 ${spots.length - 2} 個採集點` : ''].filter(Boolean);
-    return `<tr><td>${esc(it.n)}</td><td class="num">${need[id].toLocaleString()}</td><td>${howTag(id, p)}${where.length ? `<div class="note">${where.map(esc).join('<br>')}</div>` : ''}</td><td class="num">${p.how === 'none' ? '—' : gilN(p.unit * need[id])}</td></tr>`;
+    return `<tr><td>${esc(it.n)}</td><td class="num">${need[id].toLocaleString()}</td><td>${howTag(id, p)}${where.length ? `<div class="note">${where.map(esc).join('<br>')}</div>` : ''}</td><td class="num">${p.how === 'none' ? '—' : gilN(p.cost)}</td></tr>`;
   }).join('');
   const makeRows = order.filter((id) => crafts[id]).reverse().map((id) => {
     const rr = recipeOf(id);
@@ -889,6 +907,7 @@ async function renderCraft() {
         ${npc != null ? `<tr><th>NPC 商店</th><td class="num">${gilN(npc)} 金幣<span class="note">・${esc(npcAt(cItem(root).s))}</span></td></tr>` : ''}
       </tbody></table>
       <p>${verdict}</p>
+      ${crafts[root] * r[3] > qty ? `<p class="note">一次會做出 ${r[3]} 個，這次會做出 ${crafts[root] * r[3]} 個（多 ${crafts[root] * r[3] - qty} 個），上面的成本是整批的。</p>` : ''}
       ${failed ? `<p class="note warn">有 ${failed} 個道具的市場價格載入失敗，稍後重新選一次試試。</p>` : ''}
     </div>
     <h3>要準備的材料</h3>
@@ -899,8 +918,8 @@ async function renderCraft() {
     </table></div>
     ${makeRows ? `<h3>要自己做的</h3><ul class="craft-make">${makeRows}</ul>` : ''}
     <h3>材料樹</h3>
-    <p class="note">右邊的金額是這一項分攤到的成本。一次做出好幾個的材料用不完會有剩，所以總花費以上面「要準備的材料」的合計為準。</p>
-    <div class="craft-tree">${treeHtml(root, qty, memo, 0)}</div>`;
+    <p class="note">右邊是每一項的花費，自己做的是整批材料的合計。同一種材料出現在好幾個地方時，上面的清單會合併成整批一起算，所以總花費以「要準備的材料」的合計為準。</p>
+    <div class="craft-tree">${treeHtml(root, qty, memo, 0)[0]}</div>`;
 }
 
 // The same item often has a recipe for several crafters; the calculator uses the lowest-level one.
@@ -1249,6 +1268,11 @@ function setTab(name) {
   if (name === 'news') renderNews();
   if (name === 'jobs' && !$('#job-pick').children.length) renderJobs();
   if (name === 'craft' && !craft.id) $('#craft-q').focus();
+  // #craft-<id> links to one calculation; keep it only while that page is open, so a reload elsewhere stays there.
+  const hash = name === 'craft' && craft.id ? `#craft-${craft.id}` : location.hash.startsWith('#craft') ? '' : null;
+  if (hash !== null && hash !== location.hash) {
+    try { history.replaceState(null, '', hash || location.pathname + location.search); } catch (_) { /* ignore */ }
+  }
 }
 
 document.addEventListener('click', async (e) => {

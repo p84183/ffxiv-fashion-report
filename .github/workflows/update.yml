@@ -94,7 +94,7 @@ jobs:
       - name: Rebuild crafting data
         if: github.event.schedule == '41 9 * * 2' || inputs.rebuild_items
         continue-on-error: true
-        run: python scripts/build_craft.py /tmp/tc/libs/data/src/lib/json site/data || { git checkout -- site/data/craft.json; exit 1; }
+        run: python scripts/build_craft.py /tmp/tc/libs/data/src/lib/json site/data /tmp/tc745 || { git checkout -- site/data/craft.json; exit 1; }
 
       # Job skills: names from Teamcraft's 繁中 files, levels/combos/cooldowns from the
       # mainland data at the same patch (build_jobs.py reads the repo's history for that).

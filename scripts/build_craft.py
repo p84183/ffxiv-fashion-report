@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """從 Teamcraft 資料產生「製作計算機」用的配方、採集點與 NPC 商店價格。
 
-用法: python3 scripts/build_craft.py <teamcraft json 目錄> <輸出目錄>
+用法: python3 scripts/build_craft.py <teamcraft json 目錄> <輸出目錄> [7.5 前 json 目錄]
 - teamcraft 目錄即 ffxiv-teamcraft repo 的 libs/data/src/lib/json
+- 7.5 前 json 目錄放 7.45 版的 shops.json（同 build_items.py）。繁中服還在 7.5 之前，
+  NPC 商店要用那時的資料：7.5 拿掉了各色染劑等商品，用最新版會漏掉。
 - 配方用 tw/tw-recipes.json：這是台港澳（繁中）客戶端的配方表，只含繁中服已有的配方，
   不必另外判斷版本。
 輸出 craft.json：
   jobs    製作與採集職業 id -> 繁中名稱
   recipes [成品, 職業, 等級, 一次做出幾個, [[材料, 數量], ...]]（同一成品有多個配方時，等級低的在前）
-  items   道具 id -> {n 名稱, m 1=可在市場交易, r 配方索引, g 採集點索引, f 釣場索引, s [NPC 金幣價, 商人, 地點, x, y, 1=友好部族商人（要聲望）]}
+  items   道具 id -> {n 名稱, m 1=可在市場交易, r 配方索引, g 採集點索引, f 釣場索引, s [NPC 金幣價, 商人, 地點, x, y, 1=部族商人（可能要聲望或任務）]}
   nodes   [地區, x, y, 等級, 類型, 限時採集點出現的艾歐澤亞時間（不限時就省略）]
           類型 0 採掘、1 碎石（採礦工），2 採伐、3 割取（園藝工），4/5 刺魚
   fish    [地區, x, y, 等級]
@@ -18,6 +20,7 @@ import os
 import sys
 
 SRC, OUT_DIR = sys.argv[1], sys.argv[2]
+OLD = sys.argv[3] if len(sys.argv) > 3 else None
 
 
 def load(name):
@@ -105,23 +108,35 @@ for it in items.values():
 CITY_ZONES = {28, 29, 40, 41, 52, 53}
 
 
+def is_tribe(n, nm):
+    """友好部族的商人：要提升聲望或完成部族任務才買得到。
+    蜥蜴人族雜用商人這類名稱就寫明了；莫古利族「貪吃的莫古姆利」、瓦斯族「做買賣」等只看得出頭銜「貿易人員」（德文 Stammeshändler）。"""
+    de_title = (n.get("title") or {}).get("de") or ""
+    return de_title.startswith("Stammeshändler") or ("族" in nm and ("商人" in nm or "傭人" in nm))
+
+
 def npc_where(nid):
     n = npcs_db.get(str(nid)) or {}
     pos = n.get("position")
     nm = (tw_npcs.get(str(nid)) or {}).get("tw") or n.get("tw")
     if not pos or not nm:
         return None
-    return [nm, place(pos["zoneid"]), round(pos["x"], 1), round(pos["y"], 1), pos["zoneid"] in CITY_ZONES]
+    return [nm, place(pos["zoneid"]), round(pos["x"], 1), round(pos["y"], 1), pos["zoneid"] in CITY_ZONES, is_tribe(n, nm)]
 
 
+if OLD:
+    with open(os.path.join(OLD, "shops.json"), encoding="utf-8") as f:
+        shops = json.load(f)
+else:
+    shops = load("shops.json")
 best_shop = {}
-for shop in load("shops.json"):
+for shop in shops:
     if shop.get("type") != "GilShop":
         continue
     where = [w for w in (npc_where(n) for n in shop.get("npcs", [])) if w]
     if not where:
         continue   # 沒有商人位置的商店（活動、已關閉的）不列
-    where.sort(key=lambda w: not w[4])   # 主城的商人優先
+    where.sort(key=lambda w: (w[5], not w[4]))   # 一般商人優先，再來主城
     for tr in shop["trades"]:
         cur = tr["currencies"]
         if len(cur) != 1 or cur[0]["id"] != 1:
@@ -131,8 +146,8 @@ for shop in load("shops.json"):
             if key not in items or got.get("amount", 1) != 1:
                 continue
             price = cur[0]["amount"]
-            # 友好部族的商人（蜥蜴人族雜用商人…）要先提升聲望才買得到，有別的商人賣就不用它。
-            tribe = "族" in where[0][0]
+            # 部族商人要先提升聲望才買得到，有別的商人賣就不用它。
+            tribe = where[0][5]
             cand = (tribe, price, not where[0][4], where[0])
             if key not in best_shop or cand[:3] < best_shop[key][:3]:
                 best_shop[key] = cand
