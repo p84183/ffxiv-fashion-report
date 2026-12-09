@@ -873,15 +873,30 @@ async function renderCraft() {
   const mkt = sell && !sell.none ? sell.price * qty : null;
   const npc = cItem(root).s ? cItem(root).s[0] * qty : null;
 
+  // Compare per item: one batch can make more than asked for (a recipe that yields 3).
+  // A 部族商人's price only counts when the market has none, like buyCost().
+  const made = crafts[root] * r[3];
+  const sellUnit = sell && !sell.none ? sell.price : null;
+  const rs = cItem(root).s;
+  const npcUnit = rs && (!rs[5] || sellUnit == null) ? rs[0] : null;
+  const buyUnit = [sellUnit, npcUnit].filter((x) => x != null).sort((x, y) => x - y)[0];
   let verdict;
-  if (mkt == null && npc == null) {
+  if (buyUnit == null) {
     verdict = '市場上查不到成品的價格，沒辦法比較自己做和直接買。';
+  } else if (missing.length) {
+    verdict = '有材料查不到價格，自己做的成本少算了這些材料，下面的比較只能參考。';
+  } else if (made === qty) {
+    const diff = buyUnit * qty - makeCost;
+    verdict = diff > 0 ? `<b>自己做比較划算</b>，比直接買省 ${gilN(diff)} 金幣。` : `<b>直接買比較划算</b>，自己做要多花 ${gilN(-diff)} 金幣。`;
   } else {
-    const buyBest = Math.min(...[mkt, npc].filter((x) => x != null));
-    const diff = buyBest - makeCost;
-    verdict = missing.length
-      ? '有材料查不到價格，自己做的成本少算了這些材料，下面的比較只能參考。'
-      : diff > 0 ? `<b>自己做比較划算</b>，比直接買省 ${gilN(diff)} 金幣。` : `<b>直接買比較划算</b>，自己做要多花 ${gilN(-diff)} 金幣。`;
+    const makeUnit = makeCost / made;
+    const per = `做一批會做出 ${made} 個（比需要的多 ${made - qty} 個），平均每個 ${gilN(makeUnit)} 金幣；直接買每個 ${gilN(buyUnit)} 金幣。`;
+    if (makeUnit < buyUnit) {
+      verdict = `${per}<b>自己做比較划算</b>，每個省 ${gilN(buyUnit - makeUnit)} 金幣。`
+        + (buyUnit * qty < makeCost ? `不過如果只需要 ${qty} 個、多做的用不到，直接買 ${qty} 個只要 ${gilN(buyUnit * qty)} 金幣，比做一批的 ${gilN(makeCost)} 金幣少。` : '');
+    } else {
+      verdict = `${per}<b>直接買比較划算</b>，自己做每個貴 ${gilN(makeUnit - buyUnit)} 金幣。`;
+    }
   }
 
   const buyRows = leaves.map((id) => {
@@ -902,12 +917,11 @@ async function renderCraft() {
       <h3>${esc(cItem(root).n)} ×${qty}</h3>
       <p class="note">${esc(jobName(r[1]))} ${r[2]} 級配方，一次做出 ${r[3]} 個。${otherJobs(root)}</p>
       <table class="craft-cmp"><tbody>
-        <tr><th>自己做（材料成本）</th><td class="num">${gilN(makeCost)} 金幣${missing.length ? '＋查不到價格的材料' : ''}</td></tr>
-        <tr><th>直接買（市場最低價）</th><td class="num">${mkt != null ? `${gilN(mkt)} 金幣` : '查不到'}${priceAge(root)}</td></tr>
+        <tr><th>自己做（材料成本${made > qty ? `，做出 ${made} 個` : ''}）</th><td class="num">${gilN(makeCost)} 金幣${missing.length ? '＋查不到價格的材料' : ''}</td></tr>
+        <tr><th>直接買 ${qty} 個（市場最低價）</th><td class="num">${mkt != null ? `${gilN(mkt)} 金幣` : '查不到'}${priceAge(root)}</td></tr>
         ${npc != null ? `<tr><th>NPC 商店</th><td class="num">${gilN(npc)} 金幣<span class="note">・${esc(npcAt(cItem(root).s))}</span></td></tr>` : ''}
       </tbody></table>
       <p>${verdict}</p>
-      ${crafts[root] * r[3] > qty ? `<p class="note">一次會做出 ${r[3]} 個，這次會做出 ${crafts[root] * r[3]} 個（多 ${crafts[root] * r[3] - qty} 個），上面的成本是整批的。</p>` : ''}
       ${failed ? `<p class="note warn">有 ${failed} 個道具的市場價格載入失敗，稍後重新選一次試試。</p>` : ''}
     </div>
     <h3>要準備的材料</h3>
