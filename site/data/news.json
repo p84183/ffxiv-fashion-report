@@ -1,6 +1,27 @@
 {
- "updated": "2026-12-07T16:05+08:00",
+ "updated": "2026-12-11T13:58+08:00",
  "posts": [
+  {
+   "num": 274,
+   "id": "mWNbjKyqe4",
+   "cat": "other",
+   "title": "12/15 商城新品上架",
+   "date": "2026-12-11"
+  },
+  {
+   "num": 293,
+   "id": "mPj1yNoLex",
+   "cat": "event",
+   "title": "一週年徵稿比賽得獎名單公布",
+   "date": "2026-12-10"
+  },
+  {
+   "num": 289,
+   "id": "mP1MWllzwa",
+   "cat": "event",
+   "title": "週年同慶 訂閱抽好禮",
+   "date": "2026-12-10"
+  },
   {
    "num": 292,
    "id": "mPjPdO6n8x",
@@ -85,13 +106,6 @@
    "cat": "maintain",
    "title": "11/18 GASH金流系統維護",
    "date": "2026-11-16"
-  },
-  {
-   "num": 271,
-   "id": "mP1gLBbkZa",
-   "cat": "other",
-   "title": "11/17 商城新品上架",
-   "date": "2026-11-13"
   },
   {
    "num": 276,
