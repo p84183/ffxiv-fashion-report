@@ -1,16 +1,17 @@
-"""Turn the raw deduction sheet into site/data/weeks.json.
+"""Turn the youwanc snapshot into site/data/weeks.json.
 
-Usage: python scripts/build_weeks.py <sheet_dir> <data_dir>
+Usage: python scripts/build_weeks.py <source_dir> <data_dir>
 
-Reads <data_dir>/items.json and writes <data_dir>/weeks.json plus
+Reads <source_dir>/public-fashion-snapshot.json (see fetch_youwanc.py) and
+<data_dir>/items.json, and writes <data_dir>/weeks.json plus
 <data_dir>/week-items.json (only the items the weeks reference, so the weekly
 view loads without the full item database).
 
-The history tab lists every week as two rows: the hint row (period, theme and the
-keyword shown for each slot) and the answer row (the gear names that earned a gold
-mark). Answer names are free text in Simplified Chinese ("隆卡XX战甲/铠甲/长衣",
-"星绒治愈/咏咒长手套 ..."), so each one is expanded and matched against the item
-database to get item IDs.
+Each snapshot history entry carries a period, theme, per-slot hint keywords
+(clues) and the gear names that earned a gold mark (rawAnswers, in the same
+free-text Simplified Chinese the old Tencent sheet used: "隆卡XX战甲/铠甲/长衣",
+"星绒治愈/咏咒长手套 ..."), so each answer is expanded and matched against the
+item database to get item IDs.
 """
 import datetime
 import html
@@ -25,22 +26,35 @@ TO_TW = OpenCC('s2tw').convert
 TO_CN = OpenCC('tw2s').convert
 
 SLOTS = [
-    # sheet column, key, item-db slot
-    (3, 'head', '頭部'),
-    (4, 'body', '身體'),
-    (5, 'hands', '手部'),
-    (6, 'legs', '腿部'),
-    (7, 'feet', '腳部'),
-    (8, 'ears', '耳飾'),
-    (9, 'neck', '項鍊'),
-    (10, 'wrist', '手鐲'),
-    (11, 'ringR', '戒指'),
-    (12, 'ringL', '戒指'),
+    # snapshot slot name, key, item-db slot
+    ('头部', 'head', '頭部'),
+    ('身体', 'body', '身體'),
+    ('手部', 'hands', '手部'),
+    ('腿部', 'legs', '腿部'),
+    ('脚部', 'feet', '腳部'),
+    ('耳坠', 'ears', '耳飾'),
+    ('项环', 'neck', '項鍊'),
+    ('手饰', 'wrist', '手鐲'),
+    ('右手戒指', 'ringR', '戒指'),
+    ('左手戒指', 'ringL', '戒指'),
 ]
-HISTORY_TAB = 'BB08J2'
-CURRENT_TAB = 'dewveu'
-FIRST_ROW = 11                          # first row after the history header
-FIRST_CN_PERIOD = 16                    # the sheet's own note: CN period 1 = global week 16
+SLOT_KEYS = {cn: key for cn, key, _ in SLOTS}
+SNAPSHOT_FILE = 'public-fashion-snapshot.json'
+FIRST_CN_PERIOD = 16                    # CN period 1 = global week 16; earlier entries are English-only
+# Scoring rules shown on the site. These used to come from the Tencent sheet's
+# current-week tab, which the snapshot has no equivalent of, so keep the exact
+# text here (Simplified Chinese; converted to Traditional on output).
+RULES = '''防具+8分 首饰+6分
+1.两件金牌装备(80+分)(不需要染色)
+68+8+8=84/70+8+8=86分
+2.一件金牌装备(76分) + 两个部位精准染色
+68+8+2+2=80分（没首饰要求）
+3.一件金牌装备(78分) + 一个部位精准染色
+70+8+2=80分（有首饰要求）
+4.一件金牌装备(76分) + 四个部位精同色系
+68+8+1+1+1+1=80分
+5.一件金牌装备(78分) + 两个部位染同色系
+70+8+1+1=80分（有首饰要求）'''
 FIRST_CN_DATE = datetime.date(2018, 5, 15)
 DYE_CHANGE_PERIOD = 430                 # CN guides switch to the 7.5 dye vendors around here
 # Each colour family's dyes (stain ids) in the order the weekly exact-dye answer walks
@@ -233,59 +247,31 @@ def parse_dye(comment, dyes_by_zh):
     return dyes, '\n'.join(easy)
 
 
-CURRENT_LABELS = [('头', 'head'), ('身', 'body'), ('手部', 'hands'), ('腿', 'legs'), ('脚', 'feet'),
-                  ('耳', 'ears'), ('项', 'neck'), ('颈', 'neck'), ('腕', 'wrist'), ('手镯', 'wrist'),
-                  ('左', 'ringL'), ('戒', 'ringR')]
-
-
-def current_slot(label):
-    return next((key for k, key in CURRENT_LABELS if k in label), None)
-
 
 def period_date(period):
     return (FIRST_CN_DATE + datetime.timedelta(weeks=period - FIRST_CN_PERIOD)).isoformat()
 
 
 def main():
-    sheet_dir, data_dir = sys.argv[1:3]
+    source_dir, data_dir = sys.argv[1:3]
     items_path = f'{data_dir}/items.json'
-    hist = json.load(open(f'{sheet_dir}/{HISTORY_TAB}.json', encoding='utf-8'))
-    cur = json.load(open(f'{sheet_dir}/{CURRENT_TAB}.json', encoding='utf-8'))
+    snapshot = json.load(open(f'{source_dir}/{SNAPSHOT_FILE}', encoding='utf-8'))
     items, by_slot = load_items(items_path)
 
-    # Hint rows have a theme in column C; the next non-empty row holds the answers.
-    # Above the newest week sit hidden placeholder rows: future themes with no hints
-    # yet, the nearest one being next week's. Real weeks start at the first row with hints.
-    theme_rows = [r for r in range(FIRST_ROW, 1100) if text(hist.get(str(r), {}).get('2'))]
-    has_hints = lambda r: any(text(hist[str(r)].get(str(col))) for col, _, _ in SLOTS)
-    first = next((n for n, r in enumerate(theme_rows) if has_hints(r)), 0)
-    hint_rows = theme_rows[first:]
-    next_theme = text(hist[str(theme_rows[first - 1])].get('2')) if first else ''
-    cur_period = int(text(cur.get('1', {}).get('5')) or 0)
-
-    # Only the oldest rows carry a period number, and the current-week tab moves on to
-    # the next period before the history tab gets its row, so count up from the bottom.
-    periods, p = {}, 0
-    for r in reversed(hint_rows):
-        p = int(text(hist[str(r)].get('1')) or 0) or p + 1
-        periods[r] = p
-
     weeks = []
-    for n, r in enumerate(hint_rows):
-        row = hist[str(r)]
-        period = periods[r]
+    for entry in sorted(snapshot['history'], key=lambda e: -e['period']):
+        period = entry['period']
         if period < FIRST_CN_PERIOD:
             continue                             # global-only weeks, English names
-        nxt = hint_rows[n + 1] if n + 1 < len(hint_rows) else r + 2
-        ans_row = {}
-        for rr in range(r + 1, nxt):
-            ans_row.update({k: v for k, v in hist.get(str(rr), {}).items() if text(v)})
+        clues = entry.get('clues') or {}
+        raw = entry.get('rawAnswers') or {}
+        answers = entry.get('answers') or {}
         slots = []
-        for col, key, db_slot in SLOTS:
-            hint = text(row.get(str(col)))
+        for cn, key, db_slot in SLOTS:
+            hint = text(clues.get(cn))
             if not hint:
                 continue
-            answer = text(ans_row.get(str(col)))
+            answer = text(raw.get(cn)) or text(answers.get(cn))
             slots.append({
                 'slot': key,
                 'hint': hint,
@@ -293,30 +279,14 @@ def main():
                 'items': match_answer(answer, by_slot.get(db_slot, [])) if answer else [],
             })
         weeks.append({'period': period, 'date': period_date(period),
-                      'theme': text(row.get('2')), 'slots': slots})
+                      'theme': text(entry.get('theme')), 'slots': slots})
 
-    # A new week shows up in the current-week tab first: per slot, a label row
-    # ("头部防具") followed by "本期提示" with the hint.
-    if weeks and cur_period > weeks[0]['period']:
-        slots = []
-        for r in range(len(cur) + 40):
-            row = cur.get(str(r), {})
-            if text(row.get('1')) != '本期提示' or not text(row.get('2')):
-                continue
-            key = current_slot(text(cur.get(str(r - 1), {}).get('1')))
-            if key and all(x['slot'] != key for x in slots):
-                slots.append({'slot': key, 'hint': text(row.get('2')), 'answer': '', 'items': []})
-        if slots:
-            theme = next_theme or '主题未公布'
-            weeks.append({'period': cur_period, 'date': period_date(cur_period), 'theme': theme, 'slots': slots})
+    latest = int((snapshot.get('metadata') or {}).get('latestPeriod')
+                 or (weeks[0]['period'] if weeks else 0))
 
-    weeks.sort(key=lambda w: -w['period'])
-    # Either tab can be updated first; the newer of the two is this week.
-    latest = max(cur_period, weeks[0]['period'] if weeks else 0)
-
-    # Fill gaps from the weekly video: slots the sheet left empty or never listed,
+    # Fill gaps from the weekly video: slots the snapshot left empty or never listed,
     # plus each week's acquisition notes and dye guide.
-    videos_path = f'{os.path.dirname(sheet_dir.rstrip("/"))}/bilibili/videos.json'
+    videos_path = f'{os.path.dirname(source_dir.rstrip("/"))}/bilibili/videos.json'
     videos = json.load(open(videos_path, encoding='utf-8')) if os.path.exists(videos_path) else {}
     dyes_by_zh = {d['zh']: d for d in json.load(open(f'{data_dir}/dyes.json', encoding='utf-8')) if d.get('zh')}
     db_slot_of = {k: d for _, k, d in SLOTS}
@@ -346,7 +316,7 @@ def main():
         w['notes'] = {key: '\n'.join(blk['lines']) for key, blk in parsed.items() if blk['lines']}
         w['dyes'], w['easy80'] = parse_dye(v.get('dye'), dyes_by_zh)
 
-    # The sheet only answers a hint once players have tested it. For any slot still
+    # The source only answers a hint once players have tested it. For any slot still
     # unanswered, borrow the answer from the most recent week with the same hint in
     # the same slot, then fall back to a name search on the hint itself.
     seen = {}
@@ -360,6 +330,8 @@ def main():
                     and any(o['slot'] == s['slot'] and o['hint'] == s['hint'] for o in p['slots'])]
             s['seen'] = [p['period'] for p in past][:10]
             if s['items']:
+                # 'sheet' is kept as the basis value for site compatibility
+                # (app.js BASIS labels / b-sheet badge); it now means the youwanc answer.
                 s['basis'] = 'video' if s.pop('video', False) else 'sheet'
                 continue
             prev = seen.get((s['slot'], s['hint']))
@@ -370,20 +342,9 @@ def main():
             guess = infer_from_hint(s['hint'], by_slot.get(db_slot, []))
             s['basis'], s['items'] = ('guess', guess[:40]) if guess else ('none', [])
 
-    # Notes for the current week ("可选方案" with acquisition hints written by the sheet's editors).
-    notes = {}
-    for r in range(len(cur) + 40):
-        row = cur.get(str(r), {})
-        if text(row.get('1')) == '可选方案':
-            label = text(cur.get(str(r - 3), {}).get('1'))
-            notes[label] = text(row.get('2'))
-    rules = text(cur.get('19', {}).get('9'))
-    label_slot = {'身体防具': 'body', '头部防具': 'head', '手部防具': 'hands', '腿部防具': 'legs',
-                  '脚部防具': 'feet', '耳坠防具': 'ears'}
-    if weeks and weeks[0]['period'] == cur_period and not weeks[0].get('notes'):
-        weeks[0]['notes'] = {label_slot.get(k, k): v for k, v in notes.items() if v}
+    rules = TO_TW(RULES)
 
-    # The sheet is in Simplified Chinese; the site shows Traditional.
+    # The snapshot is in Simplified Chinese; the site shows Traditional.
     for w in weeks:
         w['theme'] = TO_TW(w['theme'])
         for s in w['slots']:
@@ -394,7 +355,6 @@ def main():
             d['shade'], d['color'], d['note'] = TO_TW(d['shade']), TO_TW(d['color']), TO_TW(d['note'])
         if w.get('easy80'):
             w['easy80'] = TO_TW(w['easy80'])
-    rules = TO_TW(rules)
 
     # The 繁中 server is on a pre-7.5 patch and still sells the per-colour dyes, so give
     # it the acquisition note the guides used before CN's 7.5 dye change (~period 430).
