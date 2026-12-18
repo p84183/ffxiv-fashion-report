@@ -4,25 +4,25 @@ FF14 繁中服（台港澳）的小工具網站：每週時尚品鑑的 80 分�
 
 ## 資料來源
 
-- 搭配：[FF14 時尚品鑑往期統計](https://docs.qq.com/sheet/DY2lCeEpwemZESm5q)（騰訊文件，游玩C哩醬等人整理）。表格每週列出各部位的提示關鍵字和拿過金牌的裝備。
+- 搭配：[游玩C哩醬 FF14 時尚品鑑工具](https://www.youwanc.com/)（游玩C哩醬等人整理維護）的公開資料快照 [public-fashion-snapshot.json](https://www.youwanc.com/data/public-fashion-snapshot.json)。快照每週列出各部位的提示關鍵字和拿過金牌的裝備；原本的騰訊文件表格已停更，資料改由此站提供。
 - 裝備、染劑與取得方式：[FFXIV Teamcraft](https://github.com/ffxiv-teamcraft/ffxiv-teamcraft) 和 [ffxiv-datamining-cn](https://github.com/thewakingsands/ffxiv-datamining-cn)。
 
 ## 推算方式
 
-1. `scripts/fetch_sheet.py` 從騰訊文件抓「（电脑端）时尚品鉴」和「（电脑端）本期推测」兩個分頁，存成 `data/sheet/*.json`。
-2. `scripts/build_weeks.py` 把表格裡每週每個部位的答案文字（像「隆卡XX战甲/铠甲/长衣」「半熊革御敌/制敌衬裤」）展開、比對道具資料庫的簡中名稱，得到道具 ID。
-   - 表格有答案就用表格的（「表格答案」）。
-   - 表格還沒填的部位，沿用最近一次同部位、同提示那週的答案（「往期同提示」）。
+1. `scripts/fetch_youwanc.py` 從 youwanc.com 抓公開快照，驗證期數連續、最新期與 metadata 一致、部位名稱都在已知範圍內，才存成 `data/youwanc/public-fashion-snapshot.json`；驗證不過就失敗、保留上次正確的資料。
+2. `scripts/build_weeks.py` 把快照裡每週每個部位的答案文字（`rawAnswers`）（像「隆卡XX战甲/铠甲/长衣」「半熊革御敌/制敌衬裤」）展開、比對道具資料庫的簡中名稱，得到道具 ID。
+   - 快照有答案就用快照的（「攻略站答案」）。
+   - 快照還沒填的部位，沿用最近一次同部位、同提示那週的答案（「往期同提示」）。
    - 都沒有的話，找名稱含提示關鍵字的道具（「名稱推測」，準確度較低）。
-   - `scripts/check_weeks.py` 再把期數和「本期推測」分頁、B 站影片標題上的期數對一次；對不上時網站維持上次正確的資料、不發 Discord，下次排程（12 小時後）自動重試，不需要人處理；連續 3 天都對不上才在 Discord 提醒一次。
-3. 80 分搭配：依表格的得分規則（基本分 68，有首飾提示時 70；防具金牌 +8、首飾 +6），挑最好拿的部位湊到 80 分。最好拿的順序是金幣商店、製作、其他貨幣商店、任務／雇員、副本、成就、商城。
+   - `scripts/check_weeks.py` 再把期數和快照的 metadata／最新一期、B 站影片標題上的期數對一次；對不上時網站維持上次正確的資料、不發 Discord，下次排程（12 小時後）自動重試，不需要人處理；連續 3 天都對不上才在 Discord 提醒一次。
+3. 80 分搭配：依得分規則（基本分 68，有首飾提示時 70；防具金牌 +8、首飾 +6），挑最好拿的部位湊到 80 分。最好拿的順序是金幣商店、製作、其他貨幣商店、任務／雇員、副本、成就、商城。
 4. 染色推測（染色答案公布前）：色系看往期同部位、同提示那幾週的答案（約 98% 相同）。精準色則是遊戲每週固定輪替：每個色系的染劑依編號排好（`build_weeks.py` 的 `DYE_FAMILIES`），每過一期往下一格、到底再從頭，同一週同色系的部位都是同一色，所以從最近一次出現的顏色往後推算即可。第 400 期以後的答案全部吻合；資料來自國服，台港澳服尚未驗證。
 5. 期數換算日期：國服第 16 期是 2018-05-15，之後每週一期。
 
 ## 部署與自動更新
 
 - Cloudflare Pages 連結這個 repo（建置指令留空，輸出目錄 `site`，正式分支為 repo 的預設分支），每次 push 都會自動部署。
-- `.github/workflows/update.yml` 每 12 小時重抓表格與 B 站攻略、重建資料（該週染色答案出來並通知後就停，等下週二換期再開始），有變動就 commit，Cloudflare 隨之重新部署；每週二另外重建道具資料。
+- `.github/workflows/update.yml` 每 12 小時重抓 youwanc 快照與 B 站攻略、重建資料（該週染色答案出來並通知後就停，等下週二換期再開始），有變動就 commit，Cloudflare 隨之重新部署；每週二另外重建道具資料。
 - Discord 通知：在 repo 的 Settings → Secrets and variables → Actions 新增 secret `DISCORD_WEBHOOK_URL`（頻道的 Webhook 網址），可另加 variable `SITE_URL`（網站網址）。新一期提示出來時通知一次，染色答案出來時再通知一次。另加 secret `DISCORD_WEBHOOK_URL_DEV`（測試用頻道）：只有排程和手動執行時選 `discord: prod` 才發正式頻道，其他手動執行（測試、除錯）都發到測試頻道，每次都發成新訊息，而且不會記成「已通知」，正式頻道照樣會收到。手動執行勾 `resend` 會把最新一期當新訊息重發一次。
 - 市場稅率通知：`scripts/notify_tax.py` 每次排程（每 12 小時）向 Universalis 查利維坦、奧汀的市場稅率，和上次記在 `data/tax-state.json` 的不同才發一則 Discord。某個伺服器抓不到或沒人上傳（全部 0%）時那次跳過，不會誤報。要看別的伺服器，可加 variable `TAX_WORLDS`（Universalis 的伺服器編號，逗號分隔，例如 `4030,4032`）。
 - 官網公告：`scripts/notify_news.py` 跟稅率同一個排程，讀[台港澳官網](https://www.ffxiv.com.tw/web/news/news_list.aspx)最新公告前兩頁和「維護」分類，維護公告會打開內文讀「維護時間」。結果寫進 `site/data/news.json`（網站的「官方公告」分頁，以及一週內遊戲維護的預告橫幅；內容沒變就不寫）。Discord：有沒看過的公告發一則摘要，遊戲維護開始前 24 小時內再提醒一次（官網維護不提醒）。已通知過的公告記在 `data/news-state.json`；第一次執行不重發整頁，只列還沒結束的遊戲維護。
@@ -35,7 +35,7 @@ FF14 繁中服（台港澳）的小工具網站：每週時尚品鑑的 80 分�
 
 ```sh
 pip install opencc-python-reimplemented
-python scripts/fetch_sheet.py data/sheet
-python scripts/build_weeks.py data/sheet site/data
+python scripts/fetch_youwanc.py data/youwanc
+python scripts/build_weeks.py data/youwanc site/data
 cd site && python -m http.server
 ```
