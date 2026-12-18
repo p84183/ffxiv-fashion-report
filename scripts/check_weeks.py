@@ -1,17 +1,16 @@
 """Sanity-check site/data/weeks.json before it is committed or announced.
 
-Usage: python scripts/check_weeks.py <sheet_dir> <data_dir> [--state <state.json>]
+Usage: python scripts/check_weeks.py <source_dir> <data_dir> [--state <state.json>]
 
-build_weeks.py numbers weeks by counting rows up from the bottom of the history
-tab, so one missing or extra theme row shifts every newer week by one (the way
-457's hints once went out labelled as 456). This cross-checks the numbering
-against sources that carry their own period number: the current-week tab and the
-weekly videos. Exits non-zero when they disagree.
+The youwanc snapshot carries its own period numbers, but a bad snapshot or a
+build bug could still mislabel a week (the way 457's hints once went out
+labelled as 456 under the old sheet). This cross-checks weeks.json against the
+snapshot's metadata and newest entry, and against the weekly videos, which
+carry their own period number. Exits non-zero when they disagree.
 
 With --state (as the scheduled workflow runs it) a disagreement is not an error:
 it writes ok=false to $GITHUB_OUTPUT so the workflow keeps the last good data
-and skips Discord, and the next scheduled run simply tries again (the sheet's
-editors usually fix the rows within a day). Only when it has kept failing for
+and skips Discord, and the next scheduled run simply tries again (the youwanc maintainers usually fix the data within a day). Only when it has kept failing for
 ALERT_AFTER does it post a single heads-up to the Discord webhook.
 """
 import datetime
@@ -23,7 +22,7 @@ import urllib.request
 from opencc import OpenCC
 
 sys.path.insert(0, os.path.dirname(__file__))
-from build_weeks import CURRENT_TAB, current_slot, parse_desc, text  # noqa: E402
+from build_weeks import SNAPSHOT_FILE, SLOT_KEYS, parse_desc, text  # noqa: E402
 
 TO_TW = OpenCC('s2tw').convert
 RECENT = 8  # weeks to compare against the videos
@@ -42,7 +41,7 @@ def track(state_path, errors):
         url = os.environ.get('DISCORD_WEBHOOK_URL')
         if now - since >= ALERT_AFTER and not state.get('alerted') and url:
             msg = (f'時尚品鑑資料從 {since:%m/%d} 起核對不過，網站先停在上次正確的資料，'
-                   f'表格修正後會自動恢復。技術細節：{errors[0]}')[:1900]
+                   f'youwanc 資料修正後會自動恢復。技術細節：{errors[0]}')[:1900]
             req = urllib.request.Request(url, data=json.dumps({'username': 'FFXIV 小幫手・時尚品鑑', 'content': msg}).encode('utf-8'),
                                          headers={'Content-Type': 'application/json', 'User-Agent': 'ffxiv-fashion-report'})
             try:
@@ -63,11 +62,11 @@ def norm(hint):
 
 
 def main():
-    sheet_dir, data_dir = sys.argv[1:3]
+    source_dir, data_dir = sys.argv[1:3]
     state_path = sys.argv[sys.argv.index('--state') + 1] if '--state' in sys.argv else None
     data = json.load(open(f'{data_dir}/weeks.json', encoding='utf-8'))
-    cur = json.load(open(f'{sheet_dir}/{CURRENT_TAB}.json', encoding='utf-8'))
-    videos_path = f'{os.path.dirname(sheet_dir.rstrip("/"))}/bilibili/videos.json'
+    snapshot = json.load(open(f'{source_dir}/{SNAPSHOT_FILE}', encoding='utf-8'))
+    videos_path = f'{os.path.dirname(source_dir.rstrip("/"))}/bilibili/videos.json'
     videos = json.load(open(videos_path, encoding='utf-8')) if os.path.exists(videos_path) else {}
     weeks, latest = data['weeks'], data['latest']
     errors = []
@@ -81,27 +80,29 @@ def main():
     today = datetime.datetime.now(datetime.timezone.utc).date()
     if datetime.date.fromisoformat(top['date']) > today:
         errors.append(f'newest week {top["period"]} starts {top["date"]}, after today ({today})')
-    if not latest <= top['period'] <= latest + 1:
-        errors.append(f'newest week is {top["period"]} but the current-week tab says {latest}')
 
-    # The current-week tab's hints, labelled with its own period number.
-    cur_hints = {}
-    for r in range(len(cur) + 40):
-        row = cur.get(str(r), {})
-        if text(row.get('1')) == '本期提示' and text(row.get('2')):
-            key = current_slot(text(cur.get(str(r - 1), {}).get('1')))
-            if key:
-                cur_hints.setdefault(key, norm(text(row.get('2'))))
-    # Compare against the week the tab itself is labelled with: either tab can move
-    # to the new week first, so the tab may still show last week while the history
-    # tab already has this week's row (as with 458).
-    cur_period = int(text(cur.get('1', {}).get('5')) or 0)
-    week = next((w for w in weeks if w['period'] == cur_period), None)
-    if week and cur_hints:
-        site = {s['slot']: norm(s['hint']) for s in week['slots']}
-        diff = {k: (v, site.get(k)) for k, v in cur_hints.items() if site.get(k) != v}
+    # The snapshot's own numbering: metadata and its newest history entry must
+    # agree with each other and with what build_weeks.py produced.
+    snap_latest = (snapshot.get('metadata') or {}).get('latestPeriod')
+    history = snapshot.get('history') or []
+    snap_top = max(history, key=lambda e: e.get('period', 0), default={})
+    if snap_latest != snap_top.get('period'):
+        errors.append(f'snapshot metadata.latestPeriod is {snap_latest} '
+                      f'but its newest entry is {snap_top.get("period")}')
+    if latest != snap_latest or top['period'] != snap_latest:
+        errors.append(f'newest week is {top["period"]} (latest={latest}) '
+                      f'but the snapshot says {snap_latest}')
+    snap_hints = {}
+    for cn, hint in (snap_top.get('clues') or {}).items():
+        if cn not in SLOT_KEYS:
+            errors.append(f'snapshot period {snap_top.get("period")} has unknown slot {cn}')
+        elif text(hint):
+            snap_hints[SLOT_KEYS[cn]] = norm(text(hint))
+    if snap_hints:
+        site = {s['slot']: norm(s['hint']) for s in top['slots']}
+        diff = {k: (v, site.get(k)) for k, v in snap_hints.items() if site.get(k) != v}
         if diff:
-            errors.append(f'week {cur_period} hints differ from the current-week tab: {diff}')
+            errors.append(f'week {top["period"]} hints differ from the snapshot: {diff}')
 
     # Each video's title carries its period; its hints should match that week's.
     for w in weeks[:RECENT]:
@@ -125,7 +126,7 @@ def main():
             return
     if errors:
         sys.exit(1)
-    print(f'weeks.json looks consistent (newest {top["period"]}, current-week tab {cur_period})')
+    print(f'weeks.json looks consistent (newest {top["period"]}, snapshot latest {snap_latest})')
 
 
 if __name__ == '__main__':

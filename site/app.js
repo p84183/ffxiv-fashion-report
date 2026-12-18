@@ -6,7 +6,7 @@ const SLOT_LABEL = {
 };
 const ACCESSORY = new Set(['ears', 'neck', 'wrist', 'ringR', 'ringL']);
 const BASIS = {
-  sheet: '表格答案',
+  sheet: '攻略站答案',
   video: '影片攻略',
   history: '往期同提示',
   guess: '名稱推測',
@@ -325,7 +325,7 @@ function renderSlot(s, limit, week) {
   const basis = s.basis === 'history' ? `${BASIS.history}（第 ${s.from} 期）` : BASIS[s.basis];
   const note = week && week.notes && week.notes[s.slot];
   const extra = [
-    s.answer ? `${s.basis === 'video' ? '影片原文' : '表格原文'}：${esc(s.answer)}` : '',
+    s.answer ? `${s.basis === 'video' ? '影片原文' : '攻略站原文'}：${esc(s.answer)}` : '',
     s.seen && s.seen.length ? `往期出現：第 ${s.seen.slice(0, 5).join('、')} 期` : '',
   ].filter(Boolean).map((t) => `<div class="note">${t}</div>`).join('');
   return `<div class="slot" data-slot="${s.slot}">
