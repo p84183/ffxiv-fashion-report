@@ -111,10 +111,10 @@ jobs:
         continue-on-error: true   # bilibili may rate-limit; the cached data still builds
         run: python scripts/fetch_bilibili.py data/bilibili
 
-      - name: Fetch sheet and build weeks
+      - name: Fetch youwanc snapshot and build weeks
         run: |
-          python scripts/fetch_sheet.py data/sheet
-          python scripts/build_weeks.py data/sheet site/data
+          python scripts/fetch_youwanc.py data/youwanc
+          python scripts/build_weeks.py data/youwanc site/data
 
       # If the week numbering looks off, keep the last good site data and skip Discord;
       # the next scheduled run retries. Posts one Discord note only if it lasts 3 days.
@@ -123,7 +123,7 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ (github.event_name == 'schedule' || inputs.discord == 'prod') && secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL_DEV }}
         run: |
-          python scripts/check_weeks.py data/sheet site/data --state data/check-state.json
+          python scripts/check_weeks.py data/youwanc site/data --state data/check-state.json
           if grep -q '^ok=false' "$GITHUB_OUTPUT"; then
             git checkout -- site/data/weeks.json site/data/week-items.json
           fi
@@ -147,8 +147,8 @@ jobs:
             done
           fi
           git add data site/data
-          if git diff --cached --quiet -- data/sheet data/bilibili data/discord-state.json data/check-state.json site/data/items.json site/data/dyes.json site/data/craft.json site/data/jobs; then
-            echo "Sheet and items unchanged; nothing to commit."
+          if git diff --cached --quiet -- data/youwanc data/bilibili data/discord-state.json data/check-state.json site/data/items.json site/data/dyes.json site/data/craft.json site/data/jobs; then
+            echo "Snapshot and items unchanged; nothing to commit."
             exit 0
           fi
           git config user.name 'github-actions[bot]'
