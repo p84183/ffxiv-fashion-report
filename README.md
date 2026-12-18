@@ -23,7 +23,6 @@ FF14 繁中服（台港澳）的小工具網站：每週時尚品鑑的 80 分�
 
 - Cloudflare Pages 連結這個 repo（建置指令留空，輸出目錄 `site`，正式分支為 repo 的預設分支），每次 push 都會自動部署。
 - `.github/workflows/update.yml` 每 12 小時重抓 youwanc 快照與 B 站攻略、重建資料（該週染色答案出來並通知後就停，等下週二換期再開始），有變動就 commit，Cloudflare 隨之重新部署；每週二另外重建道具資料。
-- 註：排程 workflow 暫時仍呼叫 `scripts/fetch_sheet.py data/sheet`（相容 shim，內部轉呼叫 `fetch_youwanc.py`，快照存於 `data/sheet/`）；本機建置可直接用 `data/youwanc`。待 workflow 能改指向 `fetch_youwanc.py`／`data/youwanc` 後再移除 shim。
 - Discord 通知：在 repo 的 Settings → Secrets and variables → Actions 新增 secret `DISCORD_WEBHOOK_URL`（頻道的 Webhook 網址），可另加 variable `SITE_URL`（網站網址）。新一期提示出來時通知一次，染色答案出來時再通知一次。另加 secret `DISCORD_WEBHOOK_URL_DEV`（測試用頻道）：只有排程和手動執行時選 `discord: prod` 才發正式頻道，其他手動執行（測試、除錯）都發到測試頻道，每次都發成新訊息，而且不會記成「已通知」，正式頻道照樣會收到。手動執行勾 `resend` 會把最新一期當新訊息重發一次。
 - 市場稅率通知：`scripts/notify_tax.py` 每次排程（每 12 小時）向 Universalis 查利維坦、奧汀的市場稅率，和上次記在 `data/tax-state.json` 的不同才發一則 Discord。某個伺服器抓不到或沒人上傳（全部 0%）時那次跳過，不會誤報。要看別的伺服器，可加 variable `TAX_WORLDS`（Universalis 的伺服器編號，逗號分隔，例如 `4030,4032`）。
 - 官網公告：`scripts/notify_news.py` 跟稅率同一個排程，讀[台港澳官網](https://www.ffxiv.com.tw/web/news/news_list.aspx)最新公告前兩頁和「維護」分類，維護公告會打開內文讀「維護時間」。結果寫進 `site/data/news.json`（網站的「官方公告」分頁，以及一週內遊戲維護的預告橫幅；內容沒變就不寫）。Discord：有沒看過的公告發一則摘要，遊戲維護開始前 24 小時內再提醒一次（官網維護不提醒）。已通知過的公告記在 `data/news-state.json`；第一次執行不重發整頁，只列還沒結束的遊戲維護。
