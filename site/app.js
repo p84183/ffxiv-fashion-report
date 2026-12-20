@@ -1365,7 +1365,7 @@ serverSelects.forEach((sel) => sel.addEventListener('change', () => {
   sel.innerHTML = state.weeks.weeks.map((w) => `<option value="${w.period}">第 ${w.period} 期｜${esc(w.theme)}</option>`).join('');
   const want = location.hash.slice(1);
   if (want && state.weeks.weeks.some((w) => String(w.period) === want)) sel.value = want;
-  if (['tax', 'news', 'jobs', 'craft'].includes(want)) setTab(want);   // the Discord posts link here
+  if (['tax', 'news', 'jobs', 'craft', 'faux'].includes(want)) setTab(want);   // the Discord posts link here
   const craftLink = want.match(/^craft-(\d+)$/);   // a shared link to one item's calculation
   if (craftLink) { setTab('craft'); loadCraft().then(() => { if (craft.data.items[craftLink[1]]?.r) pickCraft(craftLink[1]); }).catch(() => {}); }
   $('#build-info').textContent = `資料更新：${new Date(state.weeks.generated).toLocaleString('zh-TW')}`;

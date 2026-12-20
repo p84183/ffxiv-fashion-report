@@ -278,3 +278,34 @@ button.link { font: inherit; font-size: 13px; background: none; border: 0; paddi
   .craft-list td:first-child { white-space: normal; }
   .craft-list tfoot th[colspan] { grid-column: 1 / 3; }
 }
+
+/* ---------- 奇談遊記 (Faux Hollows) ---------- */
+.faux-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.faux-actions { display: flex; gap: 6px; }
+.faux-actions .chip:disabled { opacity: .45; cursor: default; }
+.faux-status { margin: 12px 0; font-size: 15px; }
+.faux-board {
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;
+  max-width: 480px; margin: 0 auto 14px;
+}
+.faux-cell {
+  position: relative; aspect-ratio: 1; font: inherit; font-size: 20px;
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.faux-cell.is-blocked { background: var(--chip); color: var(--muted); cursor: default; }
+.faux-cell.is-empty { color: var(--muted); }
+.faux-cell.is-swords, .faux-cell.is-box, .faux-cell.is-fox { background: var(--accent-soft); }
+.faux-cell.located-s { border: 2px solid var(--accent); }
+.faux-cell.located-b { border: 2px dashed var(--accent); }
+.faux-cell.is-rec { outline: 3px solid var(--accent); outline-offset: 1px; }
+.faux-cell.is-selected { outline: 3px solid var(--text); outline-offset: 1px; }
+.faux-pct { font-size: 13px; color: var(--muted); }
+.faux-star { position: absolute; top: 2px; right: 6px; font-size: 14px; color: var(--accent); }
+.faux-picker {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 14px; margin-bottom: 12px; max-width: 480px; margin-left: auto; margin-right: auto;
+}
