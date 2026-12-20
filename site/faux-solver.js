@@ -1,10 +1,14 @@
 /* Faux Hollows solver core — adapted from JoshuaEN/ffxiv-faux-hollows
  * (https://github.com/JoshuaEN/ffxiv-faux-hollows, https://faux.joshuaen.com/),
+ * upstream commit ff0918de32043dd623f8f4f919507235d92eac52,
  * community placement data from u/Ylandah's Community Data Spreadsheet.
  * Copyright (C) JoshuaEN and contributors. Licensed under GNU AGPL-3.0;
  * see LICENSE in https://github.com/p84183/ffxiv-fashion-report .
- * Bundled from upstream src/game/ (community-data-recursive-fast solver)
- * with esbuild; interface in site/faux.js.
+ * Modified 2026-12-21: bundled from the vendored upstream source in
+ * vendor/faux-hollows/ (src/game/ + src/helpers.ts, community-data-
+ * recursive-fast solver) with esbuild via scripts/build_faux_solver.sh;
+ * interface in site/faux.js. This program is distributed WITHOUT ANY
+ * WARRANTY; see the GNU Affero General Public License for details.
  */
 var FauxSolver = (() => {
   var __defProp = Object.defineProperty;
@@ -2325,8 +2329,6 @@ var FauxSolver = (() => {
         this.longSide = width;
       }
     }
-    shortSide;
-    longSide;
     #indexes;
     contains(other) {
       if (other === null) {

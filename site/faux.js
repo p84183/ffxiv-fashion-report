@@ -5,8 +5,11 @@
  * 社群資料來自 u/Ylandah 的 Community Data Spreadsheet。
  * 上游程式碼以 GNU AGPL-3.0 授權；本專案同樣以 AGPL-3.0 授權，
  * 原始碼見 https://github.com/p84183/ffxiv-fashion-report 。
- * site/faux-solver.js 是上游 src/game/ 求解模組（community-data-recursive-fast）
- * 以 esbuild 打包的產物；這個檔案是繁中介面。
+ * 修改日期：2026-12-21。site/faux-solver.js 是 vendor/faux-hollows/ 內
+ * 上游原始碼（commit ff0918de32043dd623f8f4f919507235d92eac52，
+ * community-data-recursive-fast 求解模組）以 esbuild 打包的產物
+ * （scripts/build_faux_solver.sh）；這個檔案是繁中介面。
+ * 本程式不提供任何擔保（WITHOUT ANY WARRANTY），詳見 AGPL-3.0。
  */
 (function () {
   'use strict';
@@ -61,9 +64,11 @@
     } else if (step === 'Done') {
       status = '盤面解完了！剩 ' + left + ' 次，隨便翻吧。';
     } else if (step === 'SuggestFoxes') {
-      status = '雙劍和盒子的位置都確定了（框線格照著翻完）。🐾 是狐狸可能的位置，剩 ' + left + ' 次優先翻它們。';
-    } else if (step === 'FillSword' || step === 'FillPresent') {
-      status = '位置確定了，照框線格翻。剩 ' + left + ' 次。';
+      status = '🐾 是狐狸可能的位置，剩 ' + left + ' 次優先翻它們；框線格是位置已確定的圖案，照遊戲畫面翻完並逐格記錄。';
+    } else if (step === 'FillSword') {
+      status = '⚔ 淡色格是雙劍可能佔據的範圍，不是每一格都要翻。照遊戲裡看到的雙劍圖案，把還沒翻的雙劍格翻完並逐格記錄。剩 ' + left + ' 次。';
+    } else if (step === 'FillPresent') {
+      status = '🎁 淡色格是盒子可能佔據的範圍，不是每一格都要翻。照遊戲裡看到的盒子圖案，把還沒翻的盒子格翻完並逐格記錄。剩 ' + left + ' 次。';
     } else {
       status = '翻標 ★ 的格子，翻完點那格記錄結果。剩 ' + left + ' 次' +
         (ident ? '，盤面 ' + ident : '') + (cands != null ? '，候選 ' + cands + ' 種' : '') + '。';
@@ -85,7 +90,8 @@
       else if (tile === 'SmartFillPresent') { cls += ' located-b'; label = '🎁'; }
       else if (tile === 'SuggestFox') { cls += ' is-foxcand'; label = '🐾'; }
       else if (Array.isArray(tile) && tile.length) { cls += ' is-rec'; label = '<span class="faux-star">★</span>'; }
-      else if (tile === 'SuggestSword' || tile === 'SuggestPresent') { cls += ' is-rec'; label = '<span class="faux-star">★</span>'; }
+      else if (tile === 'SuggestSword') { cls += ' is-range'; label = '⚔'; }
+      else if (tile === 'SuggestPresent') { cls += ' is-range'; label = '🎁'; }
       if (selected === i) cls += ' is-selected';
       html += '<button class="' + cls + '" data-faux-cell="' + i + '" aria-label="第 ' +
         ((i / 6 | 0) + 1) + ' 列第 ' + (i % 6 + 1) + ' 行' + (user ? ' ' + LABEL[user] : '') + '">' + label + '</button>';
@@ -103,12 +109,12 @@
         '<button class="chip" data-faux-cancel>取消</button></div>';
     }
 
-    html += '<p class="note">★ 是建議下一步翻的格子；框線表示圖案位置已確定，照著翻完即可；🐾 是狐狸可能的位置。' +
+    html += '<p class="note">★ 是建議下一步翻的格子；淡色 ⚔／🎁 是圖案可能佔據的範圍，照遊戲畫面翻還沒翻的圖案格；框線表示圖案位置已確定；🐾 是狐狸可能的位置。' +
       '雙劍 15 幻葉（第一次完成另得重述資格）、寶箱 35／禮物盒 25 幻葉、狐狸 100 幻葉，共 11 次。</p>' +
       '<p class="note">求解邏輯與社群盤面資料來自 JoshuaEN 的 ' +
       '<a href="https://faux.joshuaen.com/" target="_blank" rel="noopener">Faux Hollows Solver</a>（' +
       '<a href="https://github.com/JoshuaEN/ffxiv-faux-hollows" target="_blank" rel="noopener">原始碼</a>，AGPL-3.0），' +
-      '社群資料由 u/Ylandah 的試算表整理。本站同樣以 AGPL-3.0 授權，' +
+      '社群資料由 u/Ylandah 的試算表整理。本站同樣以 AGPL-3.0 授權、不提供任何擔保（無擔保），' +
       '<a href="https://github.com/p84183/ffxiv-fashion-report" target="_blank" rel="noopener">原始碼在此</a>。</p>';
     root.innerHTML = html;
     save();
