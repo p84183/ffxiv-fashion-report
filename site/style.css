@@ -297,7 +297,9 @@ button.link { font: inherit; font-size: 13px; background: none; border: 0; paddi
 }
 .faux-cell.is-blocked { background: var(--chip); color: var(--muted); cursor: default; }
 .faux-cell.is-empty { color: var(--muted); }
-.faux-cell.is-swords, .faux-cell.is-box, .faux-cell.is-fox { background: var(--accent-soft); }
+.faux-cell.is-sword, .faux-cell.is-present, .faux-cell.is-fox { background: var(--accent-soft); }
+.faux-cell.is-smart { opacity: .55; }
+.faux-cell.is-foxcand { border: 2px dotted var(--accent); }
 .faux-cell.located-s { border: 2px solid var(--accent); }
 .faux-cell.located-b { border: 2px dashed var(--accent); }
 .faux-cell.is-rec { outline: 3px solid var(--accent); outline-offset: 1px; }
