@@ -239,6 +239,11 @@
   }
 
   function onClick(e) {
+    /* render() 用 innerHTML 重建盤面，被點的元素隨即被移除；若 click
+       繼續冒泡到 document，onDocumentClick 的 root.contains(e.target)
+       會因元素已不在 DOM 而回傳 false，剛打開的 popover 會被立刻關掉。
+       盤面內的點擊不冒泡，點外面關閉只處理真正的外部點擊。 */
+    if (e.stopPropagation) e.stopPropagation();
     var t = e.target && e.target.closest ? e.target.closest('button') : null;
     if (!t) { closePopover(); return; }
     if ('fauxUndo' in t.dataset) {
