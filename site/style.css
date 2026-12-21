@@ -283,32 +283,82 @@ button.link { font: inherit; font-size: 13px; background: none; border: 0; paddi
 .faux-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
 .faux-actions { display: flex; gap: 6px; }
 .faux-actions .chip:disabled { opacity: .45; cursor: default; }
+.faux-action { display: inline-flex; align-items: center; gap: 4px; }
+.faux-action .faux-icon { width: 16px; height: 16px; }
 .faux-status { margin: 12px 0; font-size: 15px; }
+.faux-board-wrap { position: relative; max-width: 480px; margin: 0 auto 14px; }
 .faux-board {
   display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;
-  max-width: 480px; margin: 0 auto 14px;
 }
 .faux-cell {
-  position: relative; aspect-ratio: 1; font: inherit; font-size: 20px;
+  position: relative; aspect-ratio: 1; font: inherit;
   background: var(--card); color: var(--text);
   border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
   display: flex; align-items: center; justify-content: center; padding: 0;
   -webkit-tap-highlight-color: transparent;
 }
-.faux-cell.is-blocked { background: var(--chip); color: var(--muted); cursor: default; }
+.faux-cell .faux-icon { width: 74%; height: 74%; display: block; }
+.faux-badge {
+  position: absolute; top: 1px; right: 1px; width: 38%; height: 38%;
+  color: var(--accent); pointer-events: none;
+}
+.faux-badge .faux-icon { width: 100%; height: 100%; }
+.faux-cell.is-blocked { background: var(--chip); color: var(--muted); }
 .faux-cell.is-empty { color: var(--muted); }
 .faux-cell.is-sword, .faux-cell.is-present, .faux-cell.is-fox { background: var(--accent-soft); }
-.faux-cell.is-smart { opacity: .55; }
+/* 自己記錄的格子：實線粗框（同原站 userInput） */
+.faux-cell.is-user { border: 2px solid var(--text); }
+/* 自動判定的格子：虛線框、略淡（同原站 smartFill） */
+.faux-cell.is-smart { border: 2px dashed var(--muted); opacity: .8; }
+/* 圖案可能範圍／狐狸候選：淡色圖示＋小問號（同原站 suggestion） */
+.faux-cell.is-range, .faux-cell.is-foxcand { color: var(--muted); }
+.faux-cell.is-range .faux-icon, .faux-cell.is-foxcand > .faux-icon { opacity: .45; }
 .faux-cell.is-foxcand { border: 2px dotted var(--accent); }
-.faux-cell.is-range { opacity: .45; }
-.faux-cell.located-s { border: 2px solid var(--accent); }
-.faux-cell.located-b { border: 2px dashed var(--accent); }
-.faux-cell.is-rec { outline: 3px solid var(--accent); outline-offset: 1px; }
-.faux-cell.is-selected { outline: 3px solid var(--text); outline-offset: 1px; }
-.faux-pct { font-size: 13px; color: var(--muted); }
-.faux-star { position: absolute; top: 2px; right: 6px; font-size: 14px; color: var(--accent); }
-.faux-picker {
-  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
-  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-  padding: 10px 14px; margin-bottom: 12px; max-width: 480px; margin-left: auto; margin-right: auto;
+/* 建議翻的格子：目標圖示＋點線框（同原站 nextTarget） */
+.faux-cell.is-rec {
+  color: var(--accent); background: var(--accent-soft);
+  border: 2px dotted var(--accent);
 }
+.faux-cell.is-selected { outline: 3px solid var(--text); outline-offset: 1px; }
+.faux-legend { display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -0.2em; }
+.faux-legend .faux-icon { width: 100%; height: 100%; display: block; }
+
+/* 點格彈出的選項（同原站 popover）：貼著格子、主要選項放大 */
+.faux-popover {
+  position: absolute; z-index: 50; width: max-content; max-width: min(92vw, 340px);
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / .28); padding: 10px;
+}
+.faux-popover:focus { outline: none; }
+.faux-pop-arrow {
+  position: absolute; top: -7px; width: 12px; height: 12px;
+  background: var(--card); border-left: 1px solid var(--line); border-top: 1px solid var(--line);
+  transform: rotate(45deg);
+}
+.faux-popover.is-above .faux-pop-arrow {
+  top: auto; bottom: -7px; border: 0;
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.faux-pop-options {
+  display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: flex-start;
+}
+.faux-pop-option {
+  font: inherit; color: var(--text); background: none; border: 0; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px;
+  -webkit-tap-highlight-color: transparent;
+}
+.faux-pop-tile {
+  display: flex; align-items: center; justify-content: center;
+  background: var(--chip); border: 2px solid var(--text); border-radius: 10px;
+}
+.faux-pop-tile .faux-icon { width: 74%; height: 74%; display: block; }
+.faux-pop-tile.is-blocked { color: var(--muted); }
+.faux-pop-tile.is-sword, .faux-pop-tile.is-present, .faux-pop-tile.is-fox { background: var(--accent-soft); }
+.faux-pop-tile.is-empty, .faux-pop-tile.is-unknown { color: var(--muted); }
+.faux-pop-option.is-primary .faux-pop-tile { width: 64px; height: 64px; }
+.faux-pop-option.is-primary .faux-pop-label { font-size: 15px; font-weight: 600; }
+.faux-pop-option.is-secondary { opacity: .45; }
+.faux-pop-option.is-secondary .faux-pop-tile { width: 44px; height: 44px; border-width: 1px; }
+.faux-pop-option.is-secondary .faux-pop-label { font-size: 12px; }
+.faux-pop-msg { margin: 2px 4px; font-size: 14px; max-width: 280px; }
