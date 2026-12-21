@@ -17,10 +17,17 @@ as required by the GNU Affero General Public License v3 (AGPL-3.0).
 
 - `src/game/` and `src/helpers.ts`: copied unmodified from the upstream
   commit above (including upstream `*.spec.ts` test files).
+- `src/components/icons/` (all icon `.vue` files),
+  `src/components/game-board.utils.ts`, `src/components/base-tile.vue`
+  and `src/components/game-tile.vue`: copied unmodified from the same
+  upstream commit. The tile icons in `site/faux.js` are inline-SVG copies
+  of these icons, and its tile-picker popover options port
+  `getPickerOptions` from `game-board.utils.ts` (modified 2026-12-21:
+  translated to Traditional Chinese, adapted from Vue to vanilla JS).
 - `entry.ts`: added 2026-12-21 for this site; re-exports the solver API
   (`Board`, `TileState`, `SmartFillTileState`, `SuggestTileState`,
   `SolveStep`, `communityDataByIdentifier`) used by `site/faux.js`.
-- No other modifications to upstream source. The Traditional Chinese
+- No other modifications to upstream source. The rest of the Traditional Chinese
   interface in `site/faux.js` is this project's own code, also AGPL-3.0.
 
 ## Rebuilding the bundle
