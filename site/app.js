@@ -1334,6 +1334,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#detail').hidden = true; });
 // Back/forward or a pasted link: restore the tab named in the hash.
 window.addEventListener('hashchange', () => {
+  if (!state.weeks) return;   // data still loading: init() will read the hash once it arrives; don't wash a period link to #week
   const want = location.hash.slice(1);
   const craftLink = want.match(/^craft-(\d+)$/);
   if (craftLink) { setTab('craft'); loadCraft().then(() => { if (craft.data.items[craftLink[1]]?.r) pickCraft(craftLink[1]); }).catch(() => {}); }
