@@ -1269,7 +1269,9 @@ function answerQuiz(i) {
 const FASHION = ['week', 'search', 'rules'];
 let fashionPage = 'week';
 
-function setTab(name) {
+const TAB_NAMES = ['week', 'search', 'rules', 'tax', 'craft', 'jobs', 'faux', 'news'];
+
+function setTab(name, push) {
   if (name === 'fashion') name = fashionPage;   // back to the page last open there
   const inFashion = FASHION.includes(name);
   if (inFashion) fashionPage = name;
@@ -1282,10 +1284,15 @@ function setTab(name) {
   if (name === 'news') renderNews();
   if (name === 'jobs' && !$('#job-pick').children.length) renderJobs();
   if (name === 'craft' && !craft.id) $('#craft-q').focus();
-  // #craft-<id> links to one calculation; keep it only while that page is open, so a reload elsewhere stays there.
-  const hash = name === 'craft' && craft.id ? `#craft-${craft.id}` : location.hash.startsWith('#craft') ? '' : null;
-  if (hash !== null && hash !== location.hash) {
-    try { history.replaceState(null, '', hash || location.pathname + location.search); } catch (_) { /* ignore */ }
+  // Keep the open tab in the hash so a reload (or back/forward) stays on it.
+  // #craft-<id> links to one calculation and #<period> to one fashion week;
+  // other tabs use their name (#faux, #tax, ...). pushState/replaceState
+  // change the hash without scrolling or firing hashchange.
+  const period = $('#week-select').value;
+  const hash = name === 'craft' && craft.id ? `#craft-${craft.id}`
+    : name === 'week' && period ? `#${period}` : `#${name}`;
+  if (hash !== location.hash) {
+    try { history[push ? 'pushState' : 'replaceState'](null, '', hash); } catch (_) { /* ignore */ }
   }
 }
 
@@ -1294,7 +1301,7 @@ document.addEventListener('click', async (e) => {
   // A click anywhere outside the open 取得方式 sheet closes it (a click on another item swaps it instead).
   if (!$('#detail').hidden && !e.target.closest('#detail') && !(t && t.dataset.item)) $('#detail').hidden = true;
   if (!t) return;
-  if (t.dataset.tab) setTab(t.dataset.tab);
+  if (t.dataset.tab) setTab(t.dataset.tab, true);
   else if (t.dataset.craft) pickCraft(t.dataset.craft);
   else if (t.dataset.craftFlip) { craft.force[t.dataset.craftFlip] = t.dataset.to; renderCraft(); }
   else if (t.dataset.world) toggleTaxWorld(Number(t.dataset.world));
@@ -1309,7 +1316,7 @@ document.addEventListener('click', async (e) => {
   else if (t.dataset.opt) answerQuiz(Number(t.dataset.opt));
   else if (t.dataset.quizWhy) showSkill(t.dataset.quizWhy, t);
   else if ('quizClose' in t.dataset) { jobs.quiz = null; $('#quiz').innerHTML = ''; }
-  else if (t.dataset.tabLink) { e.preventDefault(); setTab(t.dataset.tabLink); }
+  else if (t.dataset.tabLink) { e.preventDefault(); setTab(t.dataset.tabLink, true); }
   else if (t.dataset.mode) {
     state.mode = t.dataset.mode;
     document.querySelectorAll('.seg [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b === t)));
@@ -1325,6 +1332,16 @@ document.addEventListener('click', async (e) => {
   } else if (t.classList.contains('close')) $('#detail').hidden = true;
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#detail').hidden = true; });
+// Back/forward or a pasted link: restore the tab named in the hash.
+window.addEventListener('hashchange', () => {
+  const want = location.hash.slice(1);
+  const craftLink = want.match(/^craft-(\d+)$/);
+  if (craftLink) { setTab('craft'); loadCraft().then(() => { if (craft.data.items[craftLink[1]]?.r) pickCraft(craftLink[1]); }).catch(() => {}); }
+  else if (TAB_NAMES.includes(want)) setTab(want);
+  else if (state.weeks && state.weeks.weeks.some((w) => String(w.period) === want)) {
+    $('#week-select').value = want; setTab('week'); renderWeek();
+  } else setTab('week');   // unknown hash falls back to the default tab
+});
 $('#week-select').addEventListener('change', () => {
   try { history.replaceState(null, '', `#${$('#week-select').value}`); } catch (_) { /* ignore */ }
   renderWeek();
@@ -1365,9 +1382,10 @@ serverSelects.forEach((sel) => sel.addEventListener('change', () => {
   sel.innerHTML = state.weeks.weeks.map((w) => `<option value="${w.period}">第 ${w.period} 期｜${esc(w.theme)}</option>`).join('');
   const want = location.hash.slice(1);
   if (want && state.weeks.weeks.some((w) => String(w.period) === want)) sel.value = want;
-  if (['tax', 'news', 'jobs', 'craft', 'faux'].includes(want)) setTab(want);   // the Discord posts link here
+  if (TAB_NAMES.includes(want)) setTab(want);   // the Discord posts link here (#faux etc.)
   const craftLink = want.match(/^craft-(\d+)$/);   // a shared link to one item's calculation
   if (craftLink) { setTab('craft'); loadCraft().then(() => { if (craft.data.items[craftLink[1]]?.r) pickCraft(craftLink[1]); }).catch(() => {}); }
+  else if (want && !TAB_NAMES.includes(want) && !state.weeks.weeks.some((w) => String(w.period) === want)) setTab('week');   // unknown hash: default tab
   $('#build-info').textContent = `資料更新：${new Date(state.weeks.generated).toLocaleString('zh-TW')}`;
   renderWeek();
   renderRules();
