@@ -190,7 +190,7 @@
       '<button class="chip faux-action" data-faux-undo' + (history.length ? '' : ' disabled') + '>' + ICON.Undo + '復原</button>' +
       '<button class="chip faux-action" data-faux-reset>' + ICON.Reset + '重置</button></div>' +
       '<span class="note">剩 ' + left + '／' + FLIPS + ' 次</span></div>';
-    if (leftover) status = '這是上次留下的盤面，開新的一局請按「重置」。' + status;
+    if (leftover) status = '<b>這是上次留下的盤面，開新的一局請按「重置」。</b><br>' + status;
     html += '<p class="faux-status">' + status + '</p>';
     html += '<div class="faux-board-wrap"><div class="faux-board" role="grid" aria-label="奇談遊記盤面">';
     for (var i = 0; i < CELLS; i++) html += tileHtml(board, i);

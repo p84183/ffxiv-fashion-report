@@ -111,10 +111,10 @@ def main():
         if view_ok:
             time.sleep(1.2)
             view = get(f'https://api.bilibili.com/x/web-interface/wbi/view?bvid={v["bvid"]}', tries=2)
-            if view and view.get('desc'):
-                entry['desc'], entry['full_desc'] = view['desc'], True
-            else:   # refused once means refused for this run; don't spend ~95 s per video retrying
+            if view is None:   # refused once means refused for this run; don't spend ~95 s per video retrying
                 view_ok = False
+            elif view.get('desc'):
+                entry['desc'], entry['full_desc'] = view['desc'], True
         time.sleep(1.2)
         entry['dye'] = dye_comment(v['aid']) or (old or {}).get('dye')
         cache[period] = entry
