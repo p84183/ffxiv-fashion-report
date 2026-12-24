@@ -58,12 +58,12 @@
     return { V: V, shuf: shuf };
   }
 
-  // 目前盤面的三個數字：直接貼完不重貼、現在重新貼、照最佳策略。
+  // 現在的兩個選擇：不重新貼（之後到 7 張時仍可照最佳時機重貼）、現在重新貼。
   function advise(sol, mask, pts) {
     var k = bits(mask);
-    if (k >= SEALS) { var v = sol.V[mask * P]; return { keep: v, now: -1, best: v, shuffle: false }; }
+    if (k >= SEALS) return { cont: sol.V[mask * P], now: -1, shuffle: false };
     var cont = contValue(sol.V, mask, pts), now = sol.shuf[k][pts];
-    return { keep: sol.V[mask * P], now: now, best: Math.max(cont, now), cont: cont, shuffle: now > cont + 1e-9 };
+    return { cont: cont, now: now, shuffle: now > cont + 1e-9 };
   }
 
   var api = { LINES: LINES, lineCount: lineCount, solve: solve, advise: advise };
@@ -112,15 +112,15 @@
     html += '</div>';
     if (k < SEALS) {
       html += '<table class="tails-table"><tbody>' +
-        '<tr><th>不重新貼，一路貼到 9 張</th><td>' + pct(a.keep) + '</td></tr>' +
-        '<tr><th>現在重新貼，之後每貼一張都回來看建議</th><td>' + (a.now < 0 ? '現在不能用' : pct(a.now)) + '</td></tr>' +
-        '<tr><th>從現在起每一步都照這頁的建議做</th><td>' + pct(a.best) + '</td></tr>' +
+        '<tr><th>現在不重新貼</th><td>' + pct(a.cont) + '</td></tr>' +
+        '<tr><th>現在重新貼</th><td>' + (a.now < 0 ? '現在不能用' : pct(a.now)) + '</td></tr>' +
         '</tbody></table>';
-      html += '<p class="note">不重新貼、一路貼到 9 張的機率：' + TARGETS.map(function (t) { return t.label + ' ' + pct(sol(t.n).V[state.mask * P]); }).join('、') + '。</p>';
     }
-    html += '<p class="note">點格子標出遊戲裡已經貼上印花的位置，再選目前的奇想點。印花會隨機貼在空格；「重新貼」花 2 點，' +
-      '把已貼的印花全部隨機重貼，只在貼了 3～7 張時能用。機率是精確計算，不是模擬，但沒有算進本週之後才拿到的奇想點，' +
-      '也沒有算「再想想」（1 點）。奇想點可以留到下一本，提升幅度很小時不一定值得花。</p>';
+    html += '<p class="note">印花貼在哪一格是隨機的，你能決定的只有要不要花奇想點「重新貼」，這頁就是幫你決定這件事。' +
+      '點格子標出遊戲裡已經貼上印花的位置，再選目前的奇想點；每貼一張回來更新一次。' +
+      '表格是達成目標的機率，兩個數字都已經算進「之後到 7 張時，如果盤面不好又還有點數，會再重新貼」。' +
+      '「重新貼」花 2 點，把已貼的印花全部隨機重貼，只在貼了 3～7 張時能用。機率是精確計算，不是模擬，' +
+      '但沒有算進本週之後才拿到的奇想點，也沒有算「再想想」（1 點）。奇想點可以留到下一本，提升幅度很小時不一定值得花。</p>';
     root.innerHTML = html;
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
   }
