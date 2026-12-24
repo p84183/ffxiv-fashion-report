@@ -88,6 +88,7 @@ def main():
     get('https://api.bilibili.com/x/frontend/finger/spi')  # sets buvid cookies
     videos = list_videos(all_pages)
     print(f'{len(videos)} videos listed')
+    view_ok = True
     for v in videos:
         m = TITLE.search(v['title'])
         if not m or '手游' in v['title']:  # the uploader also covers the mobile game
@@ -96,18 +97,24 @@ def main():
         old = cache.get(period)
         # The dye comment can be posted or finished days after the video, so keep
         # rechecking this week's video; older ones won't change.
-        settled = old and time.time() - v['pubdate'] > (7 if old.get('dye') else 14) * 86400
-        if old and old.get('bvid') == v['bvid'] and old.get('full_desc') and settled:
+        age = time.time() - v['pubdate']
+        settled = old and age > (7 if old.get('dye') else 14) * 86400
+        # bilibili refuses the full-description call from GitHub's machines, so after two weeks
+        # a video counts as done even with only the list's 255-character description.
+        if old and old.get('bvid') == v['bvid'] and settled and (old.get('full_desc') or age > 14 * 86400):
             continue
         entry = {'bvid': v['bvid'], 'aid': v['aid'], 'title': v['title'], 'pubdate': v['pubdate'],
                  'desc': v.get('desc', '')}
         # The list's desc is cut at 255 chars; keep the full one we have if the view call fails.
         if old and old.get('bvid') == v['bvid'] and old.get('full_desc'):
             entry['desc'], entry['full_desc'] = old['desc'], True
-        time.sleep(1.2)
-        view = get(f'https://api.bilibili.com/x/web-interface/wbi/view?bvid={v["bvid"]}')
-        if view and view.get('desc'):
-            entry['desc'], entry['full_desc'] = view['desc'], True
+        if view_ok:
+            time.sleep(1.2)
+            view = get(f'https://api.bilibili.com/x/web-interface/wbi/view?bvid={v["bvid"]}', tries=2)
+            if view and view.get('desc'):
+                entry['desc'], entry['full_desc'] = view['desc'], True
+            else:   # refused once means refused for this run; don't spend ~95 s per video retrying
+                view_ok = False
         time.sleep(1.2)
         entry['dye'] = dye_comment(v['aid']) or (old or {}).get('dye')
         cache[period] = entry
