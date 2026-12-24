@@ -1299,7 +1299,7 @@ function answerQuiz(i) {
 const FASHION = ['week', 'search', 'rules'];
 let fashionPage = 'week';
 
-const TAB_NAMES = ['week', 'search', 'rules', 'tax', 'craft', 'jobs', 'faux', 'news'];
+const TAB_NAMES = ['week', 'search', 'rules', 'tax', 'craft', 'jobs', 'faux', 'tails', 'news'];
 
 function setTab(name, push) {
   if (name === 'fashion') name = fashionPage;   // back to the page last open there
@@ -1314,6 +1314,7 @@ function setTab(name, push) {
   if (name === 'news') renderNews();
   if (name === 'jobs' && !$('#job-pick').children.length) renderJobs();
   if (name === 'craft' && !craft.id) $('#craft-q').focus();
+  if (name === 'tails') window.Tails?.show();   // tails.js is deferred; it opens itself if this tab is already showing
   // Keep the open tab in the hash so a reload (or back/forward) stays on it.
   // #craft-<id> links to one calculation and #<period> to one fashion week;
   // other tabs use their name (#faux, #tax, ...). pushState/replaceState

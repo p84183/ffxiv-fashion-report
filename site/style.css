@@ -363,3 +363,13 @@ button.link { font: inherit; font-size: 13px; background: none; border: 0; paddi
 .faux-pop-option.is-secondary .faux-pop-tile { width: 44px; height: 44px; border-width: 1px; }
 .faux-pop-option.is-secondary .faux-pop-label { font-size: 12px; }
 .faux-pop-msg { margin: 2px 4px; font-size: 14px; max-width: 280px; }
+/* 天書奇談 */
+.tails-opts { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }
+.tails-board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; max-width: 320px; margin: 0 auto 14px; }
+.tails-board .faux-cell { font-size: 28px; color: var(--accent); }
+.tails-board .faux-cell:disabled { cursor: default; opacity: .5; }
+.tails-board .is-sealed { background: var(--accent-soft); }
+.tails-board .is-line { border: 2px solid var(--accent); }
+.tails-table { border-collapse: collapse; margin: 0 auto 8px; }
+.tails-table th, .tails-table td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; font-weight: normal; }
+.tails-table td { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
