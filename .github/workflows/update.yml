@@ -131,7 +131,7 @@ jobs:
         run: |
           python scripts/check_weeks.py data/youwanc site/data --state data/check-state.json
           if grep -q '^ok=false' "$GITHUB_OUTPUT"; then
-            git checkout -- site/data/weeks.json site/data/week-items.json
+            git checkout -- site/data/weeks.json site/data/week-items.json site/data/weeks-recent.json site/data/week-items-recent.json
           fi
 
       - name: Notify Discord

@@ -5,7 +5,8 @@ Usage: python scripts/build_weeks.py <source_dir> <data_dir>
 Reads <source_dir>/public-fashion-snapshot.json (see fetch_youwanc.py) and
 <data_dir>/items.json, and writes <data_dir>/weeks.json plus
 <data_dir>/week-items.json (only the items the weeks reference, so the weekly
-view loads without the full item database).
+view loads without the full item database), and the home page's smaller
+weeks-recent.json / week-items-recent.json (newest weeks only).
 
 Each snapshot history entry carries a period, theme, per-slot hint keywords
 (clues) and the gear names that earned a gold mark (rawAnswers, in the same
@@ -40,6 +41,7 @@ SLOTS = [
 ]
 SLOT_KEYS = {cn: key for cn, key, _ in SLOTS}
 SNAPSHOT_FILE = 'public-fashion-snapshot.json'
+RECENT_WEEKS = 8                        # weeks the home page loads up front (weeks-recent.json)
 FIRST_CN_PERIOD = 16                    # CN period 1 = global week 16; earlier entries are English-only
 # Scoring rules shown on the site. These used to come from the Tencent sheet's
 # current-week tab, which the snapshot has no equivalent of, so keep the exact
@@ -447,10 +449,18 @@ def main():
         'rules': rules,
         'weeks': weeks,
     }
-    with open(f'{data_dir}/weeks.json', 'w', encoding='utf-8') as f:
-        json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
-    with open(f'{data_dir}/week-items.json', 'w', encoding='utf-8') as f:
-        json.dump({str(i): items[str(i)] for i in subset if str(i) in items}, f, ensure_ascii=False, separators=(',', ':'))
+    def dump(name, data):
+        with open(f'{data_dir}/{name}', 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
+
+    pick = lambda ids: {str(i): items[str(i)] for i in sorted(ids) if str(i) in items}
+    dump('weeks.json', out)
+    dump('week-items.json', pick(subset))
+    # The home page loads only these: the newest weeks, every week's number and theme for
+    # the picker, and their items. The site loads the two full files for an older week.
+    recent = weeks[:RECENT_WEEKS]
+    dump('weeks-recent.json', {**out, 'weeks': recent, 'list': [[w['period'], w['theme']] for w in weeks]})
+    dump('week-items-recent.json', pick({i for w in recent for s in w['slots'] for i in s['items']} | dye_items))
 
     total = sum(1 for w in weeks for s in w['slots'])
     by_basis = {}

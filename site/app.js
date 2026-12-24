@@ -373,8 +373,22 @@ function renderSummary(week) {
 const isCurrent = (week) => week.period === state.weeks.latest
   && Date.now() < Date.parse(`${week.date}T16:00:00+08:00`) + 7 * 86400000;
 
+// The home page loads only the newest weeks (weeks-recent.json); an older week loads the full history.
+let allWeeksP;
+const ensureAllWeeks = () => (allWeeksP ||= Promise.all([getJSON('data/weeks.json'), getJSON('data/week-items.json')])
+  .then(([w, items]) => { state.weeks.weeks = w.weeks; Object.assign(state.items, items); state.allWeeks = true; })
+  .catch((err) => { allWeeksP = null; throw err; }));
+const findWeek = (period) => state.weeks.weeks.find((w) => String(w.period) === period);
+const hasPeriod = (period) => state.weeks.list.some(([p]) => String(p) === period);
+
 function renderWeek() {
-  const week = state.weeks.weeks.find((w) => String(w.period) === $('#week-select').value) || state.weeks.weeks[0];
+  const week = findWeek($('#week-select').value) || (state.allWeeks && state.weeks.weeks[0]);
+  if (!week) {
+    ['#week-head', '#week-summary', '#week-notes'].forEach((id) => { $(id).innerHTML = ''; });
+    $('#week-body').innerHTML = '<p class="empty">載入往期資料中…</p>';
+    ensureAllWeeks().then(renderWeek, (err) => { $('#week-body').innerHTML = `<p class="empty">往期資料載入失敗：${esc(err.message)}，重新選一次期數再試。</p>`; });
+    return;
+  }
   const latest = isCurrent(week);
   const behind = !latest && week.period === state.weeks.latest;
   // Old weeks without dye answers never got them into the sheet; only the newest week is still waiting.
@@ -1338,7 +1352,7 @@ document.addEventListener('click', async (e) => {
     document.querySelectorAll('.seg [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b === t)));
     renderWeek();
   } else if (t.dataset.more) {
-    const week = state.weeks.weeks.find((w) => String(w.period) === $('#week-select').value);
+    const week = findWeek($('#week-select').value);
     const s = week.slots.find((x) => x.slot === t.dataset.more);
     t.closest('.slot').outerHTML = renderSlot(s, 0, week);
     fillPrices();
@@ -1356,7 +1370,7 @@ window.addEventListener('hashchange', () => {
   const craftLink = want.match(/^craft-(\d+)$/);
   if (craftLink) { setTab('craft'); loadCraft().then(() => { if (craft.data.items[craftLink[1]]?.r) pickCraft(craftLink[1]); }).catch(() => {}); }
   else if (TAB_NAMES.includes(want)) setTab(want);
-  else if (state.weeks && state.weeks.weeks.some((w) => String(w.period) === want)) {
+  else if (state.weeks && hasPeriod(want)) {
     $('#week-select').value = want; setTab('week'); renderWeek();
   } else setTab('week');   // unknown hash falls back to the default tab
 });
@@ -1396,15 +1410,15 @@ serverSelects.forEach((sel) => sel.addEventListener('change', () => {
   loadNews().then(renderNotice);
   try {
     [state.weeks, state.items, state.dyes] = await Promise.all([
-      getJSON('data/weeks.json'), getJSON('data/week-items.json'), getJSON('data/dyes.json').catch(() => []),
+      getJSON('data/weeks-recent.json'), getJSON('data/week-items-recent.json'), getJSON('data/dyes.json').catch(() => []),
     ]);
   } catch (err) {
     $('#week-body').innerHTML = `<p class="empty">資料載入失敗：${esc(err.message)}</p>`;
     return;
   }
   const sel = $('#week-select');
-  sel.innerHTML = state.weeks.weeks.map((w) => `<option value="${w.period}">第 ${w.period} 期｜${esc(w.theme)}</option>`).join('');
-  const isPeriod = want && state.weeks.weeks.some((w) => String(w.period) === want);
+  sel.innerHTML = state.weeks.list.map(([p, theme]) => `<option value="${p}">第 ${p} 期｜${esc(theme)}</option>`).join('');
+  const isPeriod = want && hasPeriod(want);
   if (isPeriod) sel.value = want;
   if (FASHION.includes(want)) setTab(want);
   else if (want && !TAB_NAMES.includes(want) && !craftLink && !isPeriod) setTab('week');   // unknown hash: default tab
