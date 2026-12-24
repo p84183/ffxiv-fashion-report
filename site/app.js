@@ -506,7 +506,7 @@ const tax = { dcs: null, names: null, rates: {}, picked: [] };
 
 // Universalis answers all zeros for a world nobody has uploaded rates for; 5% is the normal rate.
 const hasRates = (r) => r && TAX_CITIES.some(([k]) => r[k]);
-const taxLabel = (v) => (v >= 5 ? '不減稅' : `減稅 ${v}%`);
+const taxLabel = (v) => (v === undefined ? '—' : v >= 5 ? '不減稅' : `減稅 ${v}%`);
 
 async function taxWorlds() {
   if (!tax.dcs) {
@@ -519,7 +519,8 @@ async function taxWorlds() {
 
 async function taxRates(world) {
   if (!tax.rates[world]) tax.rates[world] = getJSON(`${UNIVERSALIS}/tax-rates?world=${world}`)
-    .then((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Number(v)])))   // numbers only: they go into HTML
+    // Numbers only, since they go into HTML; anything else is left out and shown as —.
+    .then((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Number(v)]).filter(([, v]) => Number.isFinite(v))))
     .catch((err) => { delete tax.rates[world]; throw err; });
   return tax.rates[world];
 }
@@ -576,7 +577,7 @@ async function renderTaxWorlds() {
     TAX_CITIES.map((c) => `<tr><th>${city(c)}</th>${dc.worlds.map((w) => {
       const r = rate(w);
       const me = picked.includes(w) ? ' me' : '';
-      return hasRates(r) ? `<td class="${r[c[0]] < 5 ? 'cut' : ''}${me}">${r[c[0]]}%</td>` : `<td class="na${me}">—</td>`;
+      return hasRates(r) ? `<td class="${r[c[0]] < 5 ? 'cut' : ''}${me}">${r[c[0]] === undefined ? '—' : `${r[c[0]]}%`}</td>` : `<td class="na${me}">—</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>`).join('');
 }
 
@@ -603,8 +604,9 @@ function marketEntry(v) {
   const times = v.worldUploadTimes || {};
   const known = Object.values(times).filter(Boolean);
   // Numbers only: these values go into the page's HTML.
-  if (l) return { price: Number(l.pricePerUnit), world: l.worldName, hq: !!l.hq, at: Number(times[l.worldID] || v.lastUploadTime) };
-  return { none: true, at: Number(known.length ? Math.min(...known) : v.lastUploadTime) };
+  const e = l ? { price: Number(l.pricePerUnit), world: l.worldName, hq: !!l.hq, at: Number(times[l.worldID] || v.lastUploadTime) }
+    : { none: true, at: Number(known.length ? Math.min(...known) : v.lastUploadTime) };
+  return Number.isFinite(e.at) && (e.none || Number.isFinite(e.price)) ? e : null;   // malformed data: no price
 }
 
 function loadPrices(ids) {

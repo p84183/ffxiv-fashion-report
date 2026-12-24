@@ -78,11 +78,13 @@ def main():
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as e:
         sys.exit(f'youwanc snapshot failed validation, keeping last good data: {e}')
     path = os.path.join(out_dir, FILENAME)
-    if os.path.exists(path):
+    try:
         saved = json.load(open(path, encoding='utf-8'))['metadata']['latestPeriod']
-        if latest < saved:
-            print(f'::warning::youwanc snapshot went back to period {latest} (have {saved}); keeping ours')
-            return
+    except (OSError, ValueError, KeyError, TypeError):   # none saved yet, or unreadable: take the new one
+        saved = None
+    if isinstance(saved, int) and latest < saved:
+        print(f'::warning::youwanc snapshot went back to period {latest} (have {saved}); keeping ours')
+        return
     os.makedirs(out_dir, exist_ok=True)
     tmp = os.path.join(out_dir, FILENAME + '.tmp')
     with open(tmp, 'wb') as f:
