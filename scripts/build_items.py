@@ -49,6 +49,10 @@ def pick(d):
 
 
 items_db = load("db/items-database-pages.json")
+# 道具繁中名以 tw-items.json（繁中客戶端的道具表）為準：items_db 的 tw 會缺新道具，或混入簡中名。
+tw_items = load("tw/tw-items.json")
+for iid, it in items_db.items():
+    it.setdefault("name", {})["tw"] = (tw_items.get(iid) or {}).get("tw")
 slot_cats = load("equip-slot-categories.json")
 item_slot = load("item-equip-slot-category.json")
 item_patch = load("item-patch.json")
@@ -122,7 +126,7 @@ def npc_info(nid):
         info = [name, pick(places.get(str(pos["zoneid"]), {})), round(pos["x"], 1), round(pos["y"], 1)]
         # 主城的商人很多，附上頭銜（武器商、防具商…）比較好找。
         title = n.get("title") or {}
-        title = TO_TW(title.get("tw") or title.get("zh") or "")
+        title = title.get("tw") or TO_TW(title.get("zh") or "")
         if title and str(pos["zoneid"]) in CITY_ZONES:
             info.append(title)
         return info
@@ -160,7 +164,7 @@ def in_city(npc):
 def shop_name(shop):
     """商人對話選單上的名稱，例如「購買武器（1～9級）」。"""
     n = shop_names.get(str(shop["id"]), {})
-    return TO_TW(n.get("tw") or n.get("zh") or "")
+    return n.get("tw") or TO_TW(n.get("zh") or "")
 
 
 def add_shop(shop, only):
@@ -272,7 +276,7 @@ for r in read_csv("Stain.csv"):
     legacy = transient.get(sid, "0")
     if legacy != "0" and legacy in items_db:
         targets.setdefault(legacy, {"slot": "染劑"})
-    dyes.append({"id": int(sid), "n": tw, "zh": name, "hex": f"#{color:06x}",
+    dyes.append({"id": int(sid), "n": tw, "zh": name, "zt": TO_TW(name), "hex": f"#{color:06x}",
                  "shade": shade, "o": sub, "item": int(dye_item),
                  "item_tw": int(legacy) if legacy != "0" and old.get("tw") else None})
 
@@ -299,13 +303,12 @@ for iid in legacy_dyes:
 out = {}
 for iid, t in targets.items():
     n = items_db[iid]["name"]
-    entry = {"n": TO_TW(n.get("tw") or n.get("zh") or n.get("en")), "s": t["slot"]}
-    # Teamcraft fills some missing tw names with the simplified text (通用染剂), so a
-    # name that isn't Traditional already counts as missing.
-    if not n.get("tw") or n.get("tw") != TO_TW(n.get("tw")):
+    # Only CN names get converted: s2tw would also rewrite real 繁中 names (游擊 → 遊擊).
+    entry = {"n": n.get("tw") or TO_TW(n.get("zh") or n.get("en")), "s": t["slot"]}
+    if not n.get("tw"):
         entry["notw"] = 1  # not on the 繁中 server's client yet
-    if n.get("zh") and TO_TW(n["zh"]) != entry["n"]:
-        entry["zt"] = TO_TW(n["zh"])  # CN name in Traditional, so searches with sheet names hit
+    if n.get("zh") and TO_TW(n["zh"]) != TO_TW(entry["n"]):
+        entry["zt"] = TO_TW(n["zh"])  # CN name in Traditional, so searches with CN guide names hit
     if n.get("zh") and n.get("zh") != entry["n"]:
         entry["zh"] = n["zh"]
     if n.get("en"):

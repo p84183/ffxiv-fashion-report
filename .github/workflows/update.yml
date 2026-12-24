@@ -117,10 +117,13 @@ jobs:
         continue-on-error: true   # bilibili may rate-limit; the cached data still builds
         run: python scripts/fetch_bilibili.py data/bilibili
 
-      - name: Fetch youwanc snapshot and build weeks
-        run: |
-          python scripts/fetch_youwanc.py data/youwanc
-          python scripts/build_weeks.py data/youwanc site/data
+      - name: Fetch youwanc snapshot
+        id: youwanc
+        continue-on-error: true   # the saved snapshot still builds, so the rest of the run isn't lost
+        run: python scripts/fetch_youwanc.py data/youwanc
+
+      - name: Build weeks
+        run: python scripts/build_weeks.py data/youwanc site/data
 
       # If the week numbering looks off, keep the last good site data and skip Discord;
       # the next scheduled run retries. Posts one Discord note only if it lasts 3 days.
@@ -172,7 +175,7 @@ jobs:
           exit 1
 
       - name: Tell the dev channel a step failed
-        if: ${{ !cancelled() && (failure() || steps.items.outcome == 'failure' || steps.craft.outcome == 'failure' || steps.jobs.outcome == 'failure' || steps.notify.outcome == 'failure') }}
+        if: ${{ !cancelled() && (failure() || steps.youwanc.outcome == 'failure' || steps.items.outcome == 'failure' || steps.craft.outcome == 'failure' || steps.jobs.outcome == 'failure' || steps.notify.outcome == 'failure') }}
         env:
           URL: ${{ secrets.DISCORD_WEBHOOK_URL_DEV }}
           MSG: 更新流程有步驟失敗（時尚品鑑、道具、製作或技能資料），部分資料或通知可能沒更新：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

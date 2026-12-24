@@ -53,7 +53,7 @@ RULES = '''防具+8分 首饰+6分
 68+8+2+2=80分（没首饰要求）
 3.一件金牌装备(78分) + 一个部位精准染色
 70+8+2=80分（有首饰要求）
-4.一件金牌装备(76分) + 四个部位精同色系
+4.一件金牌装备(76分) + 四个部位染同色系
 68+8+1+1+1+1=80分
 5.一件金牌装备(78分) + 两个部位染同色系
 70+8+1+1=80分（有首饰要求）'''
@@ -61,8 +61,8 @@ FIRST_CN_DATE = datetime.date(2018, 5, 15)
 DYE_CHANGE_PERIOD = 430                 # CN guides switch to the 7.5 dye vendors around here
 # Each colour family's dyes (stain ids) in the order the weekly exact-dye answer walks
 # through them, one step per period. Fits every answer from period 400 on; the
-# families changed size at older patches. The 霓虹黃/霓虹綠/金屬鈷鐵綠/金屬黑暗藍
-# entries (98, 99, 124, 125) never showed up in a guide but are needed for the fit.
+# families changed size at older patches. 金屬鈷鐵綠/金屬黑暗藍 (124, 125) haven't shown
+# up in a guide yet but are needed for the fit.
 DYE_FAMILIES = {
     '白': [1, 93, 101, 112],
     '灰': [2, 3, 4, 5],
@@ -188,8 +188,13 @@ def video_slot(label):
     return None
 
 
-def parse_desc(desc):
-    """{slot: {'hint', 'names': [...], 'lines': [...]}} from a video description."""
+def parse_desc(desc, full=True):
+    """{slot: {'hint', 'names': [...], 'lines': [...]}} from a video description.
+
+    full=False: the description was cut at 255 characters, so its last block is left out.
+    """
+    if not full:
+        desc = (desc or '').rpartition('【')[0]
     out = {}
     for label, hint, body in DESC_BLOCK.findall(desc or ''):
         key = video_slot(label)
@@ -297,7 +302,7 @@ def main():
         if not v:
             continue
         w['video'] = v['bvid']
-        parsed = parse_desc(v.get('desc'))
+        parsed = parse_desc(v.get('desc'), v.get('full_desc') or len(v.get('desc') or '') < 255)
         for key, blk in parsed.items():
             if key not in db_slot_of:
                 continue
@@ -320,7 +325,8 @@ def main():
 
     # The source only answers a hint once players have tested it. For any slot still
     # unanswered, borrow the answer from the most recent week with the same hint in
-    # the same slot, then fall back to a name search on the hint itself.
+    # the same slot (for an old week that can be a later one), then fall back to a name
+    # search on the hint itself.
     seen = {}
     for w in reversed(weeks):
         for s in w['slots']:
@@ -337,7 +343,7 @@ def main():
                 s['basis'] = 'video' if s.pop('video', False) else 'sheet'
                 continue
             prev = seen.get((s['slot'], s['hint']))
-            if prev and prev[0] != w['period']:
+            if prev:
                 s['basis'], s['from'], s['answer'], s['items'] = 'history', prev[0], prev[1], prev[2]
                 continue
             db_slot = dict((k, d) for _, k, d in SLOTS)[s['slot']]

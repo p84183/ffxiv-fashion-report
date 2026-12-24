@@ -1,0 +1,30 @@
+name: Test
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: pip install opencc-python-reimplemented==0.1.7
+      - run: python -m unittest discover tests
+      - run: npm i --no-save playwright-core && npx playwright-core install --with-deps chromium
+      - run: for t in tests/*.mjs; do node "$t" || exit 1; done
+      - name: Temporary probe (removed before merge)
+        if: always()
+        run: |
+          python - <<'P'
+          import sys
+          sys.path.insert(0, 'scripts')
+          import fetch_bilibili as f
+          f.get('https://api.bilibili.com/x/frontend/finger/spi')
+          d = f.get('https://api.bilibili.com/x/web-interface/archive/desc?bvid=BV1UCUezDEoQ', tries=2)
+          print('PROBE desc length:', len(d or ''))
+          P

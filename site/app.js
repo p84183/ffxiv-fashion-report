@@ -8,7 +8,7 @@ const ACCESSORY = new Set(['ears', 'neck', 'wrist', 'ringR', 'ringL']);
 const BASIS = {
   sheet: '攻略站答案',
   video: '影片攻略',
-  history: '往期同提示',
+  history: '沿用同提示',
   guess: '名稱推測',
   none: '尚無資料',
 };
@@ -41,7 +41,8 @@ const isTW = () => state.server === 'tw';
 // names, and no newest gear yet. The CN server has the 7.5 dyes.
 const dyeName = (d) => (isTW() ? d.tw || d.color : d.color);
 const dyeItem = (d) => (isTW() ? d.item_tw || d.item : d.item);
-const dyeNote = (d) => (isTW() ? d.note_tw : d.note);
+// Dyes newer than the pre-7.5 guides have no 繁中 note; name the kind of source instead.
+const dyeNote = (d) => (isTW() ? d.note_tw || srcShort(getItem(d.item_tw)) : d.note);
 const getItem = (id) => state.items[id] || (state.allItems && state.allItems[id]);
 const itemEase = (id) => { const it = getItem(id); return ease(it) + (isTW() && it && it.notw ? 1000 : 0); };
 
@@ -141,7 +142,7 @@ function showItem(id) {
   const alt = [it.zh && it.zh !== it.n ? it.zh : '', it.en].filter(Boolean).join('／');
   const el = $('#detail');
   el.innerHTML = `<div class="inner"><button class="close">關閉</button>
-    <h2>${esc(it.n)}</h2><div class="alt">${esc(it.s || '')}${alt ? `｜${esc(alt)}` : ''}${it.notw ? '｜台港澳版尚未實裝' : ''}</div>
+    <h2>${esc(it.n)}</h2><div class="alt">${esc(it.s || '')}${alt ? `｜${esc(alt)}` : ''}${isTW() && it.notw ? '｜台港澳版尚未實裝' : ''}</div>
     ${isTW() ? `<p class="market" data-market="${id}"><span class="note">市場價格載入中…</span></p>` : ''}
     ${src ? `<ul class="src">${src}</ul>` : '<p class="note">資料庫裡沒有這件的取得方式（可能是活動、特典或已絕版）。</p>'}</div>`;
   el.hidden = false;
@@ -391,10 +392,10 @@ function renderWeek() {
   }
   const latest = isCurrent(week);
   const behind = !latest && week.period === state.weeks.latest;
-  // Old weeks without dye answers never got them into the sheet; only the newest week is still waiting.
+  // Old weeks without dye answers never got them recorded; only the newest week is still waiting.
   const noDyes = latest
     ? '這期的染色答案還沒公布（攻略影片通常週五至週六出），公布後會自動更新。'
-    : behind ? '資料來源還沒更新到本週，這期沒有收錄到染色答案。' : '這期的表格沒有染色答案資料。';
+    : behind ? '資料來源還沒更新到本週，這期沒有收錄到染色答案。' : '這期沒有收錄到染色答案。';
   $('#week-head').innerHTML = `<div class="meta">第 ${week.period} 期｜國服 ${week.date} 起的一週${latest ? '<span class="badge b-sheet">本期</span>' : behind ? '<span class="badge b-none">資料還沒更新到本週</span>' : ''}</div>
     <div class="theme">${esc(week.theme)}</div>`;
   $('#week-summary').innerHTML = renderSummary(week);
@@ -482,7 +483,7 @@ async function runSearch() {
   for (const [id, it] of Object.entries(state.allItems)) {
     if (slot && it.s !== slot) continue;
     if (needSrc && !(it.src && it.src.length)) continue;
-    // n = 繁中 name, zt = CN name in Traditional (what the sheet and guides call it).
+    // n = 繁中 name, zt = CN name in Traditional (what the CN guides call it).
     let rank = 9;
     for (const n of it.f) {
       if (!n) continue;
@@ -511,7 +512,7 @@ function renderRules() {
   $('#rules').textContent = state.weeks.rules || '';
   $('#dyes').innerHTML = state.dyes.length ? state.dyes.map((d) => {
     const item = isTW() ? d.item_tw || d.item : d.item;
-    return `<button class="chip" data-item="${item}"><span class="sw" style="background:${cssColor(d.hex)}"></span>${esc(isTW() ? d.n : d.zh)}</button>`;
+    return `<button class="chip" data-item="${item}"><span class="sw" style="background:${cssColor(d.hex)}"></span>${esc(isTW() ? d.n : d.zt)}</button>`;
   }).join('') : '<p class="empty">染劑資料載入失敗，重新整理再試一次。</p>';
   $('#dye-note').textContent = isTW()
     ? '台港澳版還在 7.5 版之前，每個顏色用各自的染劑（例如「木炭灰染劑」）。點顏色看取得方式。'
