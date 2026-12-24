@@ -47,11 +47,17 @@
     var saved = typeof localStorage !== 'undefined' ? JSON.parse(localStorage.getItem(STORE_KEY) || 'null') : null;
     if (saved && saved.cells && typeof saved.cells === 'object') state = saved;
   } catch (e) { /* ignore */ }
+  // A board left from an earlier game reappears on load; say so until the player changes it.
+  var leftover = Object.keys(state.cells).length > 0 && !(state.at && Date.now() - state.at < 6 * 3600000);
 
   function save() {
     try { if (typeof localStorage !== 'undefined') localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
   }
-  function snapshot() { history.push(JSON.stringify(state)); if (history.length > 60) history.shift(); }
+  function snapshot() {   // called before every change the player makes
+    history.push(JSON.stringify(state)); if (history.length > 60) history.shift();
+    state.at = Date.now();
+    leftover = false;
+  }
 
   function buildBoard() {
     var b = new S.Board();
@@ -155,7 +161,7 @@
     var board, issues = [];
     try { board = buildBoard(); issues = board.issues || []; }
     catch (e) { board = null; }
-    var used = flipsUsed(), left = FLIPS - used;
+    var used = flipsUsed(), left = Math.max(0, FLIPS - used);
     var step = board ? board.solveState.solveStep : null;
     var ident = board ? board.solveState.getPatternIdentifier() : null;
     var cands = board ? board.solveState.totalCandidatePatterns : null;
@@ -184,6 +190,7 @@
       '<button class="chip faux-action" data-faux-undo' + (history.length ? '' : ' disabled') + '>' + ICON.Undo + '復原</button>' +
       '<button class="chip faux-action" data-faux-reset>' + ICON.Reset + '重置</button></div>' +
       '<span class="note">剩 ' + left + '／' + FLIPS + ' 次</span></div>';
+    if (leftover) status = '<b>這是上次留下的盤面，開新的一局請按「重置」。</b><br>' + status;
     html += '<p class="faux-status">' + status + '</p>';
     html += '<div class="faux-board-wrap"><div class="faux-board" role="grid" aria-label="奇談遊記盤面">';
     for (var i = 0; i < CELLS; i++) html += tileHtml(board, i);

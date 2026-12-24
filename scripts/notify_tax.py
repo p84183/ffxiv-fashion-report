@@ -69,12 +69,13 @@ def main():
         print(f'world names unavailable: {err}')
         names = {}
 
-    fresh = {}
+    fresh, failed = {}, []
     for w in worlds:
         try:
             r = get(f'tax-rates?world={w}')
         except Exception as err:
-            print(f'world {w}: fetch failed ({err}); skipped')
+            print(f'world {w}: fetch failed ({err}); keeping its last rates')
+            failed.append(str(w))
             continue
         if not all(isinstance(r.get(k), (int, float)) for k, _ in CITIES) or not any(r[k] for k, _ in CITIES):
             print(f'world {w}: no uploaded rates; skipped')
@@ -84,7 +85,7 @@ def main():
     changed = [w for w in fresh if fresh[w] != known.get(w)]
     if not changed and not (fresh and os.environ.get('DISCORD_RESEND') == '1'):
         print('tax rates unchanged' if fresh else 'no tax rates available')
-        return
+        return failed
 
     first = not known
     fields = [{'name': names.get(int(w), w) + ('（有變動）' if w in changed and not first else ''),
@@ -105,14 +106,15 @@ def main():
     body = json.dumps(payload, ensure_ascii=False)
     if not url:
         print('DISCORD_WEBHOOK_URL not set; would send:\n' + body)
-        return
+        return failed
     req = urllib.request.Request(url.split('?')[0], data=body.encode('utf-8'),
                                  headers={'Content-Type': 'application/json', 'User-Agent': 'ffxiv-fashion-report'})
     urllib.request.urlopen(req, timeout=30).read()
     # Worlds that failed this time keep their last known rates.
     jsonfile.save(state_path, {'rates': {**known, **fresh}}, ensure_ascii=False, sort_keys=True, indent=1)
     print(f'sent tax update for worlds {", ".join(changed)}')
+    return failed
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(1 if main() else 0)   # a failed world fails the step, so the dev channel hears of it

@@ -138,7 +138,7 @@ def main():
     old = json.load(open(out_path, encoding='utf-8')) if os.path.exists(out_path) else {'posts': []}
     known = {p['id']: p for p in old['posts']}
 
-    posts = {}
+    posts, failed = {}, []
     for path in LISTS:
         try:
             for p in parse_list(get(BASE + path)):
@@ -146,9 +146,13 @@ def main():
                     posts.setdefault(p['id'], p)
         except Exception as err:
             print(f'{path}: fetch failed ({err})')
+            failed.append(path)
     if not posts:
         print('no posts read; keeping the last data')
-        return
+        return True
+    if failed:   # keep the last known posts, so a list that failed this time doesn't vanish from the site
+        for p in old['posts']:
+            posts.setdefault(p['id'], {**p, 'pinned': False})
     recent = sorted(posts.values(), key=lambda p: (p['date'], p['num']), reverse=True)[:KEEP]
 
     for p in recent:
@@ -205,7 +209,8 @@ def main():
         if new_state != state:
             state = new_state
             jsonfile.save(state_path, state, ensure_ascii=False, indent=1)
+    return failed
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(1 if main() else 0)   # a failed list fails the step, so the dev channel hears of it
