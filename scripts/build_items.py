@@ -15,7 +15,11 @@ from collections import defaultdict
 
 from opencc import OpenCC
 
-TO_TW = OpenCC("s2tw").convert
+_s2tw = OpenCC("s2tw").convert
+
+
+def TO_TW(s):
+    return _s2tw(s).replace("萄幹", "萄乾")  # OpenCC misreads 萄干棕 (raisin brown)
 
 SRC, CN, OUT_DIR = sys.argv[1], sys.argv[2], sys.argv[3]
 OLD = sys.argv[4] if len(sys.argv) > 4 else None
