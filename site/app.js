@@ -1299,7 +1299,7 @@ function answerQuiz(i) {
 const FASHION = ['week', 'search', 'rules'];
 let fashionPage = 'week';
 
-const TAB_NAMES = ['week', 'search', 'rules', 'tax', 'craft', 'jobs', 'faux', 'news'];
+const TAB_NAMES = ['week', 'search', 'rules', 'tax', 'craft', 'jobs', 'faux', 'cactpot', 'news'];
 
 function setTab(name, push) {
   if (name === 'fashion') name = fashionPage;   // back to the page last open there
