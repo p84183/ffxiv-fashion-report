@@ -364,6 +364,32 @@ button.link { font: inherit; font-size: 13px; background: none; border: 0; paddi
 .faux-pop-option.is-secondary .faux-pop-tile { width: 44px; height: 44px; border-width: 1px; }
 .faux-pop-option.is-secondary .faux-pop-label { font-size: 12px; }
 .faux-pop-msg { margin: 2px 4px; font-size: 14px; max-width: 280px; }
+
+/* ---------- 仙人微彩 (Mini Cactpot) ---------- */
+.cp-bar .chip { flex-shrink: 0; white-space: nowrap; }
+.cp-bar { display: flex; gap: 8px 16px; align-items: flex-start; justify-content: space-between; }
+.cp-status { margin: 4px 0 12px; font-size: 15px; }
+.cp-board { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 400px; margin: 0 auto 12px; }
+.cp-line { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 44px; color: var(--muted); border-radius: 8px; font-size: 13px; }
+.cp-arrow { font-size: 18px; line-height: 1; }
+.cp-line.is-best { color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+.cp-cell {
+  aspect-ratio: 1; font: inherit; font-size: 26px; font-weight: 600; padding: 0;
+  background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 50%; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.cp-cell small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.cp-cell.is-open { background: var(--chip); }
+.cp-cell.is-rec { border: 2px dotted var(--accent); background: var(--accent-soft); }
+.cp-cell.is-best { border: 2px solid var(--accent); }
+.cp-cell.is-sel { outline: 3px solid var(--text); outline-offset: 1px; }
+.cp-tag { font-size: 12px; color: var(--accent); font-weight: 700; }
+.cp-pad { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 400px; margin: 0 auto 12px; }
+.cp-pad p { flex-basis: 100%; text-align: center; margin: 0; }
+.cp-pad .chip { min-width: 44px; min-height: 44px; font-size: 17px; }
+.cp-pad .chip:disabled { opacity: .35; cursor: default; }
+.cp-pay table { margin-top: 6px; }
+
 /* 天書奇談 */
 .tails-opts { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }
 .tails-board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; max-width: 320px; margin: 0 auto 14px; }

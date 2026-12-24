@@ -1307,13 +1307,19 @@ function answerQuiz(i) {
 const FASHION = ['week', 'search', 'rules'];
 let fashionPage = 'week';
 
-const TAB_NAMES = ['week', 'search', 'rules', 'tax', 'craft', 'jobs', 'faux', 'tails', 'news'];
+const TAB_NAMES = ['week', 'search', 'rules', 'tax', 'craft', 'jobs', 'faux', 'cactpot', 'tails', 'news'];
 
 function setTab(name, push) {
   if (name === 'fashion') name = fashionPage;   // back to the page last open there
   const inFashion = FASHION.includes(name);
   if (inFashion) fashionPage = name;
-  document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === (inFashion ? 'fashion' : name))));
+  document.querySelectorAll('.tabs button').forEach((b) => {
+    const on = b.dataset.tab === (inFashion ? 'fashion' : name);
+    b.setAttribute('aria-selected', String(on));
+    // Narrow screens: scroll the tab bar sideways (never the page) so the open tab shows.
+    const bar = b.parentElement.getBoundingClientRect(), r = b.getBoundingClientRect();
+    if (on && (r.left < bar.left || r.right > bar.right)) b.parentElement.scrollLeft += r.left - bar.left - (bar.width - r.width) / 2;
+  });
   document.querySelectorAll('.subtabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   $('#fashion-bar').hidden = !inFashion;
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
