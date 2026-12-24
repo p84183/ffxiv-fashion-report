@@ -29,10 +29,10 @@ for (const start of [0, 0b0000000000000111, 0b1000010000100001]) {
     for (let t = 1; t <= 3; t++) if (T.lineCount(full) >= t) hit[t]++;
   }
   [1, 2, 3].forEach((t) => check(`盤面 ${start} 目標 ${t} 條：不重貼機率符合列舉`,
-    Math.abs(T.advise(sols[t - 1], start, 0).keep - hit[t] / n) < 1e-12));
+    Math.abs(T.advise(sols[t - 1], start, 0).cont - hit[t] / n) < 1e-12));
 }
 const a = T.advise(sols[0], 0b0000000000000111, 9);
-check('最佳策略不低於不重貼也不低於現在重貼', a.best >= a.keep - 1e-12 && a.best >= a.now - 1e-12);
+check('有奇想點時不重貼的機率不低於沒點數時', a.cont >= T.advise(sols[0], 0b0000000000000111, 0).cont - 1e-12);
 check('2 張不能重新貼', T.advise(sols[0], 0b11, 9).now === -1);
 check('8 張不能重新貼', T.advise(sols[0], 0xFF, 9).now === -1);
 check('7 張以前從不建議重新貼', [3,4,5,6].every((k) => { for (let m = 0; m < 65536; m++) if (bits(m) === k && T.advise(sols[1], m, 9).shuffle) return false; return true; }));
