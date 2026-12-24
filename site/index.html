@@ -5,36 +5,36 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FFXIV 小幫手</title>
 <meta name="description" content="FF14 繁中服小工具：時尚品鑑每週滿分 / 80 分搭配與取得方式、市場稅率與價格、職業技能、奇談遊記、仙人微彩期望值、天書奇談、官方公告。">
-<link rel="stylesheet" href="style.css?v=20261225c">
+<link rel="stylesheet" href="style.css?v=20261226">
 </head>
 <body>
 <header class="top">
   <h1>FFXIV 小幫手</h1>
-  <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="fashion" aria-selected="true">時尚品鑑</button>
-    <button role="tab" data-tab="tax" aria-selected="false">市場稅率</button>
-    <button role="tab" data-tab="craft" aria-selected="false">製作計算</button>
-    <button role="tab" data-tab="jobs" aria-selected="false">職業技能</button>
-    <button role="tab" data-tab="faux" aria-selected="false">奇談遊記</button>
-    <button role="tab" data-tab="cactpot" aria-selected="false">仙人微彩</button>
-    <button role="tab" data-tab="tails" aria-selected="false">天書奇談</button>
-    <button role="tab" data-tab="news" aria-selected="false">官方公告</button>
+  <nav class="tabs" role="tablist" aria-label="功能">
+    <button role="tab" data-tab="fashion" aria-controls="fashion-bar" aria-selected="true">時尚品鑑</button>
+    <button role="tab" data-tab="tax" aria-controls="tab-tax" aria-selected="false" tabindex="-1">市場稅率</button>
+    <button role="tab" data-tab="craft" aria-controls="tab-craft" aria-selected="false" tabindex="-1">製作計算</button>
+    <button role="tab" data-tab="jobs" aria-controls="tab-jobs" aria-selected="false" tabindex="-1">職業技能</button>
+    <button role="tab" data-tab="faux" aria-controls="tab-faux" aria-selected="false" tabindex="-1">奇談遊記</button>
+    <button role="tab" data-tab="cactpot" aria-controls="tab-cactpot" aria-selected="false" tabindex="-1">仙人微彩</button>
+    <button role="tab" data-tab="tails" aria-controls="tab-tails" aria-selected="false" tabindex="-1">天書奇談</button>
+    <button role="tab" data-tab="news" aria-controls="tab-news" aria-selected="false" tabindex="-1">官方公告</button>
   </nav>
 </header>
 
 <main>
   <div id="notice"></div>
   <div id="fashion-bar" class="sub-bar">
-    <div class="seg subtabs" role="tablist">
-      <button role="tab" data-tab="week" aria-selected="true">每週搭配</button>
-      <button role="tab" data-tab="search" aria-selected="false">裝備／染劑查詢</button>
-      <button role="tab" data-tab="rules" aria-selected="false">得分規則</button>
+    <div class="seg subtabs" role="tablist" aria-label="時尚品鑑">
+      <button role="tab" data-tab="week" aria-controls="tab-week" aria-selected="true">每週搭配</button>
+      <button role="tab" data-tab="search" aria-controls="tab-search" aria-selected="false" tabindex="-1">裝備／染劑查詢</button>
+      <button role="tab" data-tab="rules" aria-controls="tab-rules" aria-selected="false" tabindex="-1">得分規則</button>
     </div>
     <label class="server">伺服器
       <select class="server-select"><option value="tw">台港澳（繁中）</option><option value="cn">國服</option></select>
     </label>
   </div>
-  <section id="tab-week" class="panel">
+  <section id="tab-week" class="panel" role="tabpanel">
     <div class="week-bar">
       <label>週次 <select id="week-select"></select></label>
     </div>
@@ -42,7 +42,7 @@
     <div id="week-summary"></div>
     <div class="mode-bar">
       <h3>怎麼拿分</h3>
-      <div class="seg" role="radiogroup">
+      <div class="seg" role="group" aria-label="怎麼拿分">
         <button data-mode="pass80" aria-pressed="true">80 分搭配</button>
         <button data-mode="full" aria-pressed="false">滿分搭配</button>
       </div>
@@ -51,23 +51,23 @@
     <div id="week-notes"></div>
   </section>
 
-  <section id="tab-search" class="panel" hidden>
-    <input id="q" type="search" placeholder="輸入裝備或染劑名稱（繁中、簡中、英文皆可）" autocomplete="off">
+  <section id="tab-search" class="panel" role="tabpanel" hidden>
+    <input id="q" type="search" aria-label="搜尋裝備或染劑" placeholder="輸入裝備或染劑名稱（繁中、簡中、英文皆可）" autocomplete="off">
     <div class="filters">
-      <select id="slot-filter"><option value="">全部部位</option></select>
+      <select id="slot-filter" aria-label="部位"><option value="">全部部位</option></select>
       <label><input type="checkbox" id="has-src"> 只顯示有取得方式的</label>
     </div>
     <div id="results"><p class="empty">輸入關鍵字開始查詢。第一次查詢會載入完整道具資料（約 1 MB）。</p></div>
   </section>
 
-  <section id="tab-rules" class="panel" hidden>
+  <section id="tab-rules" class="panel" role="tabpanel" hidden>
     <div class="card"><pre id="rules"></pre></div>
     <h3>染色</h3>
     <p class="note" id="dye-note"></p>
     <div id="dyes" class="chips"></div>
   </section>
 
-  <section id="tab-tax" class="panel" hidden>
+  <section id="tab-tax" class="panel" role="tabpanel" hidden>
     <div class="sub-bar">
       <p class="note">點伺服器名稱可以增減要看的伺服器，選擇會記在這個瀏覽器。</p>
       <label class="server">地區
@@ -81,9 +81,9 @@
     <p class="note">稅率資料來自 <a href="https://universalis.app/" target="_blank" rel="noopener">Universalis</a>，由安裝 Universalis 外掛的玩家打開市場時自動上傳，打開這頁時即時讀取。沒人上傳的伺服器可能落後或沒有資料，以遊戲內「市場的減稅資訊」為準。</p>
   </section>
 
-  <section id="tab-craft" class="panel" hidden>
+  <section id="tab-craft" class="panel" role="tabpanel" hidden>
     <div class="craft-bar">
-      <input id="craft-q" type="search" placeholder="輸入想做的道具名稱，例如：秘銀錠" autocomplete="off">
+      <input id="craft-q" type="search" aria-label="要製作的道具" placeholder="輸入想做的道具名稱，例如：秘銀錠" autocomplete="off">
       <label>數量 <input id="craft-qty" type="number" min="1" max="999" value="1" inputmode="numeric"></label>
     </div>
     <div id="craft-results"></div>
@@ -91,31 +91,31 @@
     <p class="note">配方來自繁中客戶端資料（<a href="https://github.com/ffxiv-teamcraft/ffxiv-teamcraft" target="_blank" rel="noopener">FFXIV Teamcraft</a>）。市場價格是 <a href="https://universalis.app/" target="_blank" rel="noopener">Universalis</a> 上繁中服（陸行鳥）有人上傳的最低價，不分 HQ／NQ，不是即時價格；超過 3 天沒更新的會變灰。每種材料會自動選「直接買」或「自己做」裡比較便宜的，可以按「改成自己做／改成直接買」自己切換。自己採集的時間、市場稅都沒有算進去。</p>
   </section>
 
-  <section id="tab-jobs" class="panel" hidden>
+  <section id="tab-jobs" class="panel" role="tabpanel" hidden>
     <div id="job-pick" class="job-pick"></div>
     <p class="note" id="job-version"></p>
     <div id="job-body"><p class="empty">載入中…</p></div>
   </section>
 
-  <section id="tab-faux" class="panel" hidden>
+  <section id="tab-faux" class="panel" role="tabpanel" hidden>
     <div id="faux-root"><p class="empty">載入中…</p></div>
   </section>
 
-  <section id="tab-cactpot" class="panel" hidden>
+  <section id="tab-cactpot" class="panel" role="tabpanel" hidden>
     <div id="cactpot-root"></div>
   </section>
 
-  <section id="tab-tails" class="panel" hidden>
+  <section id="tab-tails" class="panel" role="tabpanel" hidden>
     <div id="tails-root"><p class="empty">載入中…</p></div>
   </section>
 
-  <section id="tab-news" class="panel" hidden>
+  <section id="tab-news" class="panel" role="tabpanel" hidden>
     <p class="note">台港澳（繁中版）官網最近的公告，每 12 小時左右自動整理一次；有新公告或遊戲維護前一天，Discord 也會通知。</p>
     <div id="news-body"><p class="empty">載入中…</p></div>
     <p class="note">內容以 <a href="https://www.ffxiv.com.tw/web/news/news_list.aspx" target="_blank" rel="noopener">FF14 繁體中文版官網</a> 為準。</p>
   </section>
 
-  <div id="detail" class="sheet" hidden></div>
+  <div id="detail" class="sheet" role="dialog" aria-labelledby="detail-title" tabindex="-1" hidden></div>
 </main>
 
 <footer class="foot">
@@ -127,10 +127,10 @@
   <p>FINAL FANTASY XIV © SQUARE ENIX CO., LTD. 本站是玩家自製的非官方網站，與 SQUARE ENIX 及繁中版營運商無關。</p>
   <span id="build-info"></span>
 </footer>
-<script src="app.js?v=20261225c"></script>
+<script src="app.js?v=20261226"></script>
 <script src="faux-solver.js?v=20261222" defer></script>
-<script src="faux.js?v=20261224b" defer></script>
-<script src="cactpot.js?v=20261225" defer></script>
-<script src="tails.js?v=20261225c" defer></script>
+<script src="faux.js?v=20261226" defer></script>
+<script src="cactpot.js?v=20261226" defer></script>
+<script src="tails.js?v=20261226" defer></script>
 </body>
 </html>
