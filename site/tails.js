@@ -85,8 +85,9 @@
     var a = advise(sol(state.target), state.mask, state.pts), goal = TARGETS.filter(function (t) { return t.n === state.target; })[0].label;
     var status;
     if (k >= SEALS) status = '9 張貼完了，' + done.length + ' 條故事線，交回去領獎吧。';
-    else if (done.length >= state.target) status = '已經達成「' + goal + '」故事線，不用重新貼，留著奇想點。';
-    else if (a.shuffle) status = '<strong>建議現在重新貼</strong>（花 2 點），達成「' + goal + '」故事線的機率從 ' + pct(a.cont) + ' 提高到 ' + pct(a.now) + '。';
+    else if (done.length >= state.target) status = '已經達成' + goal + '故事線，不用重新貼，留著奇想點。';
+    else if (a.shuffle && a.now - a.cont < 0.02) status = '<strong>可以重新貼，但幫助不大</strong>：花 2 點，達成' + goal + '故事線的機率只從 ' + pct(a.cont) + ' 提高到 ' + pct(a.now) + '，點數留到下一本可能更值得。';
+    else if (a.shuffle) status = '<strong>建議現在重新貼</strong>（花 2 點），達成' + goal + '故事線的機率從 ' + pct(a.cont) + ' 提高到 ' + pct(a.now) + '。';
     else if (k > SHUF_MAX) status = '<strong>只能繼續貼了</strong>，8 張以上不能重新貼。';
     else if (state.pts < COST) status = '<strong>先繼續貼</strong>，奇想點不到 2 點，不能重新貼。';
     else if (k < SHUF_MAX) status = '<strong>先繼續貼</strong>，貼到 7 張再回來決定。提早重新貼不會比較好：到 7 張時看盤面再決定，機率一定不比現在重貼低。';

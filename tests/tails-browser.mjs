@@ -63,6 +63,17 @@ check('達成 1 條就不用重新貼', (await page.textContent('.tails-status')
 await page.reload();
 await page.waitForSelector('[data-tails-cell="0"]');
 check('重新整理後盤面還在', await page.locator('.tails-board .is-sealed').count() === 4);
+const seven = [0, 2, 5, 7, 8, 13, 15].reduce((m, i) => m | 1 << i, 0);
+for (const [target, want] of [[3, '幫助不大'], [2, '建議現在重新貼']]) {
+  await page.evaluate(([m, t]) => localStorage.setItem('tails-state-v1', JSON.stringify({ mask: m, pts: 4, target: t })), [seven, target]);
+  await page.reload();
+  await page.waitForSelector('.tails-status');
+  check(`7 張 4 點目標 ${target} 條：${want}`, (await page.textContent('.tails-status')).includes(want));
+}
+check('手機上選中的分頁在畫面內', await page.evaluate(() => {
+  const b = document.querySelector('.tabs [aria-selected="true"]').getBoundingClientRect();
+  return b.left >= 0 && b.right <= window.innerWidth;
+}));
 check('沒有 JS 錯誤', errors.length === 0);
 await browser.close();
 srv.close();
