@@ -45,6 +45,10 @@ const dyeNote = (d) => (isTW() ? d.note_tw : d.note);
 const getItem = (id) => state.items[id] || (state.allItems && state.allItems[id]);
 const itemEase = (id) => { const it = getItem(id); return ease(it) + (isTW() && it && it.notw ? 1000 : 0); };
 
+// Data files are ours, but a colour or link still only goes into the page in a known-safe shape.
+const cssColor = (h) => (/^#[0-9a-f]{3,8}$/i.test(h || '') ? h : 'transparent');
+const safeUrl = (u) => (/^https:\/\//.test(u || '') ? u : '#');
+
 async function getJSON(path) {
   const res = await fetch(path);
   if (!res.ok) throw new Error(`${path}: ${res.status}`);
@@ -236,7 +240,7 @@ function planDye(week) {
 }
 
 function dyeChip(d) {
-  return `<button class="chip" data-item="${dyeItem(d)}"><span class="sw" style="background:${esc(d.hex || 'transparent')}"></span>${esc(dyeName(d))}</button>`;
+  return `<button class="chip" data-item="${dyeItem(d)}"><span class="sw" style="background:${cssColor(d.hex)}"></span>${esc(dyeName(d))}</button>`;
 }
 
 function dyeLine(d, gear) {
@@ -351,7 +355,7 @@ function renderSummary(week) {
     const g = guess.get(k);
     const dye = d ? dyeChip(d)
       : g ? (g.color
-        ? `<button class="chip guess" data-item="${dyeItem(g.color)}" title="依每週輪替推算的精準色"><span class="sw" style="background:${esc(g.color.hex || 'transparent')}"></span>${esc(dyeName(g.color))}？</button>`
+        ? `<button class="chip guess" data-item="${dyeItem(g.color)}" title="依每週輪替推算的精準色"><span class="sw" style="background:${cssColor(g.color.hex)}"></span>${esc(dyeName(g.color))}？</button>`
         : `<span class="chip unknown guess" title="往期同提示推測">${esc(g.shade)}色系？</span>`)
         : '';
     const hint = s ? `<span class="sum-hint">${esc(s.hint)}</span>` : '<span class="sum-hint note">只看染色</span>';
@@ -484,10 +488,10 @@ async function runSearch() {
 
 function renderRules() {
   $('#rules').textContent = state.weeks.rules || '';
-  $('#dyes').innerHTML = state.dyes.map((d) => {
+  $('#dyes').innerHTML = state.dyes.length ? state.dyes.map((d) => {
     const item = isTW() ? d.item_tw || d.item : d.item;
-    return `<button class="chip" data-item="${item}"><span class="sw" style="background:${esc(d.hex)}"></span>${esc(isTW() ? d.n : d.zh)}</button>`;
-  }).join('');
+    return `<button class="chip" data-item="${item}"><span class="sw" style="background:${cssColor(d.hex)}"></span>${esc(isTW() ? d.n : d.zh)}</button>`;
+  }).join('') : '<p class="empty">染劑資料載入失敗，重新整理再試一次。</p>';
   $('#dye-note').textContent = isTW()
     ? '台港澳版還在 7.5 版之前，每個顏色用各自的染劑（例如「木炭灰染劑」）。點顏色看取得方式。'
     : '國服 7.5 版起一般顏色都用「通用染劑」染，少數顏色要用「追加染劑1／2」。點顏色看取得方式。';
@@ -971,7 +975,7 @@ const WEEKDAY = '日一二三四五六';
 const news = { data: null };
 
 function loadNews() {
-  if (!news.data) news.data = getJSON('data/news.json').catch(() => ({ posts: [] }));
+  if (!news.data) news.data = getJSON('data/news.json').catch(() => { news.data = null; return { posts: [], failed: true }; });   // retried next time
   return news.data;
 }
 
@@ -1001,7 +1005,7 @@ async function renderNotice() {
 }
 
 async function renderNews() {
-  const { posts } = await loadNews();
+  const { posts, failed } = await loadNews();
   const now = Date.now();
   $('#news-body').innerHTML = posts.length ? `<div class="news">${posts.map((p) => {
     const when = p.maint
@@ -1009,7 +1013,7 @@ async function renderNews() {
     const past = p.maint && new Date(p.maint.end) < now ? ' past' : '';
     return `<div class="news-row${past}"><span class="date">${esc(p.date.slice(5).replace('-', '/'))} <span class="badge c-${esc(p.cat)}">${NEWS_CAT[p.cat] || '其他'}</span></span>
       <a href="${newsUrl(p)}" target="_blank" rel="noopener">${esc(p.title)}</a>${when}</div>`;
-  }).join('')}</div>` : '<p class="empty">目前沒有公告資料。</p>';
+  }).join('')}</div>` : `<p class="empty">${failed ? '公告載入失敗，切到其他分頁再回來會重試。' : '目前沒有公告資料。'}</p>`;
 }
 
 /* ---------- job skills ---------- */
@@ -1017,7 +1021,7 @@ async function renderNews() {
 const jobs = { index: null, data: {}, cur: store.get('job') || null, quiz: null };
 
 async function loadJobIndex() {
-  if (!jobs.index) jobs.index = getJSON('data/jobs/index.json');
+  if (!jobs.index) jobs.index = getJSON('data/jobs/index.json').catch((err) => { jobs.index = null; throw err; });
   return jobs.index;
 }
 
@@ -1045,7 +1049,7 @@ function openerHtml(o, acts, patch) {
   const steps = o.steps.map(([g, ws], i) => row(i + 1, tok(g) + (ws.length ? `<div class="weaves"><span class="weave">↳ 穿插</span>${ws.map(tok).join('')}</div>` : ''))).join('');
   const newer = parseFloat(o.patch) > parseFloat(patch);
   return `<h3>起手順序</h3><p class="note">點技能會在那一列下方顯示說明。滿級的標準起手：照編號放 GCD 技能（共用冷卻的招），「穿插」的能力技在這招和下一招之間按。「開打前」是倒數時先放的。
-    整理自 <a href="${esc(o.src)}" target="_blank" rel="noopener">The Balance</a> 的 ${esc(o.patch)} 版圖表，每一招都對過 ${esc(patch)} 版的技能資料。${newer
+    整理自 <a href="${esc(safeUrl(o.src))}" target="_blank" rel="noopener">The Balance</a> 的 ${esc(o.patch)} 版圖表，每一招都對過 ${esc(patch)} 版的技能資料。${newer
     ? `<b>這張圖是 ${esc(o.patch)} 版的，比台港澳目前的 ${esc(patch)} 版新，部分順序可能還用不到。</b>` : ''}</p><div class="opener">${pre}${steps}</div>`;
 }
 
@@ -1346,8 +1350,9 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#detail').hidden = true; });
 // Back/forward or a pasted link: restore the tab named in the hash.
 window.addEventListener('hashchange', () => {
-  if (!state.weeks) return;   // data still loading: init() will read the hash once it arrives; don't wash a period link to #week
   const want = location.hash.slice(1);
+  // Fashion data still loading (or failed): other tabs open now; init() reads a fashion link once the data arrives.
+  if (!state.weeks && !(TAB_NAMES.includes(want) && !FASHION.includes(want)) && !/^craft-\d+$/.test(want)) return;
   const craftLink = want.match(/^craft-(\d+)$/);
   if (craftLink) { setTab('craft'); loadCraft().then(() => { if (craft.data.items[craftLink[1]]?.r) pickCraft(craftLink[1]); }).catch(() => {}); }
   else if (TAB_NAMES.includes(want)) setTab(want);
@@ -1383,9 +1388,15 @@ serverSelects.forEach((sel) => sel.addEventListener('change', () => {
 }));
 
 (async function init() {
+  const want = location.hash.slice(1);
+  const craftLink = want.match(/^craft-(\d+)$/);   // a shared link to one item's calculation
+  // The other tabs don't need the fashion data, so their links (#faux etc. from Discord) open even if it fails to load.
+  if (TAB_NAMES.includes(want) && !FASHION.includes(want)) setTab(want);
+  if (craftLink) { setTab('craft'); loadCraft().then(() => { if (craft.data.items[craftLink[1]]?.r) pickCraft(craftLink[1]); }).catch(() => {}); }
+  loadNews().then(renderNotice);
   try {
     [state.weeks, state.items, state.dyes] = await Promise.all([
-      getJSON('data/weeks.json'), getJSON('data/week-items.json'), getJSON('data/dyes.json'),
+      getJSON('data/weeks.json'), getJSON('data/week-items.json'), getJSON('data/dyes.json').catch(() => []),
     ]);
   } catch (err) {
     $('#week-body').innerHTML = `<p class="empty">資料載入失敗：${esc(err.message)}</p>`;
@@ -1393,14 +1404,11 @@ serverSelects.forEach((sel) => sel.addEventListener('change', () => {
   }
   const sel = $('#week-select');
   sel.innerHTML = state.weeks.weeks.map((w) => `<option value="${w.period}">第 ${w.period} 期｜${esc(w.theme)}</option>`).join('');
-  const want = location.hash.slice(1);
-  if (want && state.weeks.weeks.some((w) => String(w.period) === want)) sel.value = want;
-  if (TAB_NAMES.includes(want)) setTab(want);   // the Discord posts link here (#faux etc.)
-  const craftLink = want.match(/^craft-(\d+)$/);   // a shared link to one item's calculation
-  if (craftLink) { setTab('craft'); loadCraft().then(() => { if (craft.data.items[craftLink[1]]?.r) pickCraft(craftLink[1]); }).catch(() => {}); }
-  else if (want && !TAB_NAMES.includes(want) && !state.weeks.weeks.some((w) => String(w.period) === want)) setTab('week');   // unknown hash: default tab
+  const isPeriod = want && state.weeks.weeks.some((w) => String(w.period) === want);
+  if (isPeriod) sel.value = want;
+  if (FASHION.includes(want)) setTab(want);
+  else if (want && !TAB_NAMES.includes(want) && !craftLink && !isPeriod) setTab('week');   // unknown hash: default tab
   $('#build-info').textContent = `資料更新：${new Date(state.weeks.generated).toLocaleString('zh-TW')}`;
   renderWeek();
   renderRules();
-  loadNews().then(renderNotice);
 }());

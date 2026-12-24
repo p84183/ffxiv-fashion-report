@@ -154,6 +154,11 @@ for shop in shops:
 for key, (tribe, price, _, w) in best_shop.items():
     items[key]["s"] = [price] + w[:4] + ([1] if tribe else [])
 
+# An upstream format change can make this "succeed" with almost nothing; keep last week's file then.
+if len(out_recipes) < 10000 or len(out_nodes) < 300:
+    sys.exit(f"only {len(out_recipes)} recipes / {len(out_nodes)} gather nodes (expected 10000+ / 300+): "
+             "upstream data changed? keeping the old file")
+
 os.makedirs(OUT_DIR, exist_ok=True)
 data = {"jobs": jobs, "recipes": out_recipes, "items": items, "nodes": out_nodes, "fish": out_fish}
 with open(os.path.join(OUT_DIR, "craft.json"), "w", encoding="utf-8") as f:

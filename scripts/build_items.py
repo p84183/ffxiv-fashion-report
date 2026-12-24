@@ -318,6 +318,10 @@ for iid, t in targets.items():
         entry["src"] = merge_shops(sources[iid])
     out[iid] = entry
 
+# An upstream format change can make this "succeed" with almost nothing; keep last week's files then.
+if len(out) < 20000 or len(dyes) < 100:
+    sys.exit(f"only {len(out)} items / {len(dyes)} dyes (expected 20000+ / 100+): upstream data changed? keeping the old files")
+
 os.makedirs(OUT_DIR, exist_ok=True)
 for name, data in (("items.json", out), ("dyes.json", dyes)):
     with open(os.path.join(OUT_DIR, name), "w", encoding="utf-8") as f:
