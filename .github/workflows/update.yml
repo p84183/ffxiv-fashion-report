@@ -73,8 +73,11 @@ jobs:
 
       - run: pip install opencc-python-reimplemented==0.1.7
 
+      # A failure (or a near-empty build, see build_items.py) keeps last week's item data
+      # and doesn't hold up the fashion report.
       - name: Rebuild item data
         if: github.event.schedule == '41 9 * * 2' || inputs.rebuild_items
+        continue-on-error: true
         run: |
           git clone -q --depth 1 --filter=blob:none --sparse -b staging https://github.com/ffxiv-teamcraft/ffxiv-teamcraft.git /tmp/tc
           git -C /tmp/tc sparse-checkout set libs/data/src/lib/json

@@ -297,6 +297,8 @@ def main():
             changed += 'change' in a
             actions.append(a)
         jname = job_names.get(str(j), {}).get('tw') or TO_TW(cj_rows[str(j)][1])
+        if len(actions) < 20:   # every job has 30+; fewer means the upstream format changed (the workflow restores the old files)
+            sys.exit(f'{ABBR[j]}: only {len(actions)} actions, upstream data changed?')
         data = {'id': j, 'abbr': ABBR[j], 'name': jname, 'actions': actions}
         with open(os.path.join(out_dir, f'{ABBR[j]}.json'), 'w', encoding='utf-8') as fh:
             json.dump(data, fh, ensure_ascii=False, separators=(',', ':'))
