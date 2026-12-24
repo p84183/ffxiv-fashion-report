@@ -175,7 +175,7 @@ jobs:
         if: ${{ !cancelled() && (failure() || steps.items.outcome == 'failure' || steps.craft.outcome == 'failure' || steps.jobs.outcome == 'failure' || steps.notify.outcome == 'failure') }}
         env:
           URL: ${{ secrets.DISCORD_WEBHOOK_URL_DEV }}
-          MSG: 更新流程（${{ github.job }}）有步驟失敗，網站和通知先用上次的資料：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MSG: 更新流程有步驟失敗（道具／製作／技能資料或時尚品鑑通知），部分資料或通知可能沒更新：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           [ -n "$URL" ] || exit 0
           jq -n --arg c "$MSG" '{username: "FFXIV 小幫手・維護", content: $c, allowed_mentions: {parse: []}}' \
@@ -252,7 +252,7 @@ jobs:
         if: ${{ !cancelled() && (failure() || steps.tax.outcome == 'failure' || steps.news.outcome == 'failure' || steps.jobann.outcome == 'failure') }}
         env:
           URL: ${{ secrets.DISCORD_WEBHOOK_URL_DEV }}
-          MSG: 更新流程（${{ github.job }}）有步驟失敗，網站和通知先用上次的資料：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MSG: 更新流程有步驟失敗（稅率／公告／技能變動通知），部分資料或通知可能沒更新：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           [ -n "$URL" ] || exit 0
           jq -n --arg c "$MSG" '{username: "FFXIV 小幫手・維護", content: $c, allowed_mentions: {parse: []}}' \
