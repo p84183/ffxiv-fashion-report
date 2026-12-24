@@ -450,14 +450,14 @@ function renderWeek() {
 
 /* ---------- search ---------- */
 
-async function ensureAllItems() {
-  if (!state.allItems) {
-    $('#results').innerHTML = '<p class="empty">載入道具資料中…</p>';
-    state.allItems = await getJSON('data/items.json');
-    const slots = [...new Set(Object.values(state.allItems).map((i) => i.s))].filter(Boolean);
-    $('#slot-filter').innerHTML = '<option value="">全部部位</option>' + slots.map((s) => `<option>${esc(s)}</option>`).join('');
-  }
-}
+// The full item list (~8 MB) is downloaded once, however many searches wait on it.
+let allItemsP;
+const ensureAllItems = () => (allItemsP ||= getJSON('data/items.json').then((items) => {
+  for (const it of Object.values(items)) it.f = [it.n, it.zt, it.zh, it.en].map(fold);   // folded once, not per keystroke
+  state.allItems = items;
+  const slots = [...new Set(Object.values(items).map((i) => i.s))].filter(Boolean);
+  $('#slot-filter').innerHTML = '<option value="">全部部位</option>' + slots.map((s) => `<option>${esc(s)}</option>`).join('');
+}).catch((err) => { allItemsP = null; throw err; }));
 
 // Variant characters people type interchangeably (遊擊/游擊 …).
 const VARIANTS = { 遊: '游', 臺: '台', 裡: '裏', 着: '著', 衞: '衛', 綫: '線', 羣: '群', 峯: '峰', 爲: '為', 鈎: '鉤', 污: '汙', 劍: '劍', 剑: '劍' };
@@ -465,9 +465,17 @@ const fold = (str) => String(str || '').toLowerCase().replace(/[\s・·]/g, '').
 
 let searchTimer;
 async function runSearch() {
-  const q = fold($('#q').value);
+  const typed = $('#q').value;
+  const q = fold(typed);
   if (!q) { $('#results').innerHTML = '<p class="empty">輸入關鍵字開始查詢。</p>'; return; }
-  await ensureAllItems();
+  if (!state.allItems) {
+    $('#results').innerHTML = '<p class="empty">載入道具資料中…</p>';
+    try { await ensureAllItems(); } catch (err) {
+      $('#results').innerHTML = `<p class="empty">道具資料載入失敗：${esc(err.message)}，再查一次會重試。</p>`;
+      return;
+    }
+    if ($('#q').value !== typed) return;   // a newer search ran while this one waited
+  }
   const slot = $('#slot-filter').value;
   const needSrc = $('#has-src').checked;
   const hits = [];
@@ -475,9 +483,8 @@ async function runSearch() {
     if (slot && it.s !== slot) continue;
     if (needSrc && !(it.src && it.src.length)) continue;
     // n = 繁中 name, zt = CN name in Traditional (what the sheet and guides call it).
-    const names = [it.n, it.zt, it.zh, it.en].map(fold);
     let rank = 9;
-    for (const n of names) {
+    for (const n of it.f) {
       if (!n) continue;
       if (n === q) rank = Math.min(rank, 0);
       else if (n.startsWith(q)) rank = Math.min(rank, 1);
@@ -520,7 +527,8 @@ const TAX_CITIES = [
   ['Crystarium', '水晶都', '水晶都'], ['Old Sharlayan', '舊薩雷安', '旧萨雷安'], ['Tuliyollal', '圖萊尤拉', '图莱尤拉'],
 ];
 const TAX_REGION = { tw: '繁中服', cn: '中国' };
-const tax = { dcs: null, names: null, rates: {}, picked: [] };
+const tax = { dcs: null, names: null, rates: {}, picked: [], at: 0 };
+const TAX_TTL = 3600000;   // rates change during the week; a tab left open refetches after an hour
 
 // Universalis answers all zeros for a world nobody has uploaded rates for; 5% is the normal rate.
 const hasRates = (r) => r && TAX_CITIES.some(([k]) => r[k]);
@@ -1305,15 +1313,27 @@ function setTab(name, push) {
   if (name === 'fashion') name = fashionPage;   // back to the page last open there
   const inFashion = FASHION.includes(name);
   if (inFashion) fashionPage = name;
-  document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === (inFashion ? 'fashion' : name))));
+  document.querySelectorAll('.tabs button').forEach((b) => {
+    const on = b.dataset.tab === (inFashion ? 'fashion' : name);
+    b.setAttribute('aria-selected', String(on));
+    // Narrow screens: scroll the tab bar sideways (never the page) so the open tab shows.
+    const bar = b.parentElement.getBoundingClientRect(), r = b.getBoundingClientRect();
+    if (on && (r.left < bar.left || r.right > bar.right)) b.parentElement.scrollLeft += r.left - bar.left - (bar.width - r.width) / 2;
+  });
   document.querySelectorAll('.subtabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   $('#fashion-bar').hidden = !inFashion;
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
-  if (name === 'search') $('#q').focus();
-  if (name === 'tax' && !$('#tax-world').children.length) renderTax();
+  // Only on a click: a shared link or reload shouldn't pop up the phone keyboard.
+  if (push && name === 'search') $('#q').focus();
+  if (name === 'tax' && (!$('#tax-world').children.length || Date.now() - tax.at > TAX_TTL)) {
+    tax.rates = {}; tax.at = Date.now(); renderTax();
+  }
   if (name === 'news') renderNews();
   if (name === 'jobs' && !$('#job-pick').children.length) renderJobs();
-  if (name === 'craft' && !craft.id) $('#craft-q').focus();
+  if (push && name === 'craft' && !craft.id) $('#craft-q').focus();
+  // A link inside the page (e.g. 顏色與染劑對照) opens the new tab at its top, not mid-page.
+  const top = document.querySelector('.tabs').getBoundingClientRect().top;
+  if (push && top < 0) window.scrollBy(0, top);
   // Keep the open tab in the hash so a reload (or back/forward) stays on it.
   // #craft-<id> links to one calculation and #<period> to one fashion week;
   // other tabs use their name (#faux, #tax, ...). pushState/replaceState

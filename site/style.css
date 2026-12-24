@@ -130,6 +130,7 @@ h3 { font-size: 16px; margin: 20px 0 8px; }
 .tabs { overflow-x: auto; }
 .tabs button { white-space: nowrap; }
 @media (max-width: 520px) { .tabs { gap: 0; } .tabs button { padding: 8px 6px; font-size: 15px; flex: none; } }
+.tabs button, .subtabs button { min-height: 44px; }   /* finger-sized tap targets */
 .tax-pick { display: grid; gap: 6px; margin-bottom: 12px; }
 .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .tax-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }

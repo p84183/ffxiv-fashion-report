@@ -47,6 +47,11 @@ check('重新整理後保留盤面', (await page.textContent('[data-cp-cell="1"]
 await page.click('[data-cp-reset]');
 check('重來清空', (await status()).includes('一開始就翻開'));
 
+const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
+await mobile.goto(`http://localhost:${srv.address().port}/#cactpot`);
+const box = await mobile.$eval('.tabs [data-tab="cactpot"]', (b) => { const r = b.getBoundingClientRect(), n = b.parentElement.getBoundingClientRect(); return r.left >= n.left && r.right <= n.right; });
+check('手機上選中的分頁捲進畫面', box);
+
 await browser.close();
 srv.close();
 process.exit(failures ? 1 : 0);
