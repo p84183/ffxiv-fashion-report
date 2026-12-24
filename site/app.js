@@ -716,7 +716,7 @@ async function fillMarket(id) {
 // Each material is either bought (the cheaper of an NPC gil shop and the 繁中服 market's
 // lowest listing) or crafted from its own materials, whichever costs less per unit; the
 // player can flip any craftable material by hand.
-const craft = { data: null, id: null, qty: 1, force: {}, prices: {} };
+const craft = { data: null, id: null, qty: 1, force: {}, prices: {}, gather: false };
 const GATHER_JOB = { 0: 16, 1: 16, 2: 17, 3: 17, 4: 18, 5: 18 };   // node type → 採掘師 / 園藝師 / 漁師
 const MAX_DEPTH = 10;
 
@@ -796,13 +796,15 @@ function best(id, q, memo, path = new Set()) {
     path.delete(id);
     made = { how: 'craft', cost, missing };
   }
+  const gathered = (it.g || it.f) && { how: 'gather', cost: 0, missing: new Set() };
   const force = craft.force[id];
   let p;
   if (force === 'craft' && made) p = made;
   else if (force === 'buy' && bought) p = bought;
+  else if (craft.gather && gathered) p = gathered;   // 「能採集的都自己採」: gathering costs nothing
   else if (made && (!bought || (!made.missing.size && made.cost < bought.cost))) p = made;
   else if (bought) p = bought;
-  else if (it.g || it.f) p = { how: 'gather', cost: 0, missing: new Set() };
+  else if (gathered) p = gathered;
   else p = { how: 'none', cost: 0, missing: new Set([id]) };
   p = { ...p, canCraft: !!made, canBuy: !!bought };
   memo[key] = p;
@@ -869,14 +871,14 @@ function howTag(id, p) {
   if (p.how === 'craft') { const r = recipeOf(id); return `<span class="tag craft">自己做・${esc(jobName(r[1]))} ${r[2]} 級</span>`; }
   if (p.how === 'npc') return `<span class="tag">NPC 買 ${gilN(p.unit)}${p.tribe ? '（部族商人）' : ''}</span>`;
   if (p.how === 'market') return `<span class="tag">市場買 ${gilN(p.unit)}</span>${priceAge(id)}`;
-  if (p.how === 'gather') return '<span class="tag">自己採集（沒有市價，不計成本）</span>';
+  if (p.how === 'gather') return `<span class="tag">自己採集（${p.canBuy ? '' : '沒有市價，'}不計成本）</span>`;
   return `<span class="tag warn">${it.m ? '市場查不到價格' : '不能在市場交易'}</span>`;
 }
 function flipBtn(id, p) {
   if (id === craft.id) return '';
-  if (p.how === 'craft' && p.canBuy) return `<button class="link" data-craft-flip="${id}" data-to="buy">改成直接買</button>`;
-  if (p.how !== 'craft' && p.canCraft) return `<button class="link" data-craft-flip="${id}" data-to="craft">改成自己做</button>`;
-  return '';
+  return (p.how !== 'craft' && p.canCraft ? `<button class="link" data-craft-flip="${id}" data-to="craft">改成自己做</button>` : '')
+    + (p.how !== 'npc' && p.how !== 'market' && p.canBuy ? `<button class="link" data-craft-flip="${id}" data-to="buy">改成直接買</button>` : '')
+    + (craft.gather && p.how !== 'gather' && (cItem(id).g || cItem(id).f) ? `<button class="link" data-craft-flip="${id}" data-to="">改成自己採</button>` : '');
 }
 
 // Returns [html, cost]. A crafted item's cost is its whole batches, i.e. the sum of its materials.
@@ -900,6 +902,7 @@ function treeHtml(id, qty, dec, depth) {
 async function renderCraft() {
   const body = $('#craft-body');
   if (!craft.id) { body.innerHTML = ''; return; }
+  try { history.replaceState(null, '', craftHash()); } catch (_) { /* ignore */ }
   const root = craft.id;
   const ids = [...craftIds(root)];
   const want = ids.filter((id) => cItem(id).m && !(id in craft.prices));
@@ -949,41 +952,116 @@ async function renderCraft() {
     }
   }
 
-  const buyRows = leaves.map((id) => {
+  // The shopping list, grouped by where each thing is picked up, with a plain-text line for 「複製清單文字」.
+  const groups = new Map();
+  for (const id of [...leaves].sort((a, b) => HOW_RANK[memo[a].how] - HOW_RANK[memo[b].how])) {
+    const [g, line] = pickup(id, memo[id], need[id]);
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push([id, line]);
+  }
+  const makes = order.filter((id) => crafts[id]).reverse().map((id) => {
+    const rr = recipeOf(id);
+    return [id, `${cItem(id).n}：${jobName(rr[1])} ${rr[2]} 級，做 ${crafts[id]} 次${rr[3] > 1 ? `（共 ${crafts[id] * rr[3]} 個）` : ''}`];
+  });
+  craft.list = [...groups, ...makes.length ? [['自己做（照順序）', makes]] : []];
+  const done = craftDone()[doneKey()] || [];
+  const box = (id, text) => `<label><input type="checkbox" data-done="${id}"${done.includes(id) ? ' checked' : ''}> ${text}</label>`;
+  const rowCls = (id) => (done.includes(id) ? ' class="done"' : '');
+  const buyRows = [...groups].map(([g, rows]) => `<tr class="grp"><th colspan="4">${esc(g)}</th></tr>${rows.map(([id]) => {
     const p = memo[id];
     const it = cItem(id);
     // Two gathering spots are plenty for a shopping list.
     const spots = gatherWhere(it);
-    const where = [it.s ? npcWhere(it.s) : '', ...spots.slice(0, 2).map((g) => `可採集：${g}`), spots.length > 2 ? `另有 ${spots.length - 2} 個採集點` : ''].filter(Boolean);
-    return `<tr><td>${esc(it.n)}</td><td class="num">${need[id].toLocaleString()}</td><td>${howTag(id, p)}${where.length ? `<div class="note">${where.map(esc).join('<br>')}</div>` : ''}</td><td class="num">${p.how === 'none' ? '—' : gilN(p.cost)}</td></tr>`;
-  }).join('');
-  const makeRows = order.filter((id) => crafts[id]).reverse().map((id) => {
-    const rr = recipeOf(id);
-    return `<li>${esc(cItem(id).n)}：${esc(jobName(rr[1]))} ${rr[2]} 級，做 ${crafts[id]} 次${rr[3] > 1 ? `（共 ${crafts[id] * rr[3]} 個）` : ''}</li>`;
-  }).join('');
+    const where = [it.s ? npcWhere(it.s) : '', ...spots.slice(0, 2).map((s) => `可採集：${s}`), spots.length > 2 ? `另有 ${spots.length - 2} 個採集點` : ''].filter(Boolean);
+    return `<tr${rowCls(id)}><td>${box(id, esc(it.n))}</td><td class="num">${need[id].toLocaleString()}</td><td>${howTag(id, p)} ${flipBtn(id, p)}${where.length ? `<div class="note">${where.map(esc).join('<br>')}</div>` : ''}</td><td class="num">${p.how === 'none' ? '—' : gilN(p.cost)}</td></tr>`;
+  }).join('')}`).join('');
+  const makeRows = makes.map(([id, text]) => `<li${rowCls(id)}>${box(id, esc(text))}</li>`).join('');
 
   body.innerHTML = `
     <div class="card craft-sum">
       <h3>${esc(cItem(root).n)} ×${qty}</h3>
       <p class="note">${esc(jobName(r[1]))} ${r[2]} 級配方，一次做出 ${r[3]} 個。${otherJobs(root)}</p>
       <table class="craft-cmp"><tbody>
-        <tr><th>自己做（材料成本${made > qty ? `，做出 ${made} 個` : ''}）</th><td class="num">${gilN(makeCost)} 金幣${missing.length ? '＋查不到價格的材料' : ''}</td></tr>
+        <tr><th>自己做（材料成本${craft.gather ? '，自己採集的不算錢' : ''}${made > qty ? `，做出 ${made} 個` : ''}）</th><td class="num">${gilN(makeCost)} 金幣${missing.length ? '＋查不到價格的材料' : ''}</td></tr>
         <tr><th>直接買 ${qty} 個（市場最低價）</th><td class="num">${mkt != null ? `${gilN(mkt)} 金幣` : '查不到'}${priceAge(root)}</td></tr>
         ${npc != null ? `<tr><th>NPC 商店</th><td class="num">${gilN(npc)} 金幣<span class="note">・${esc(npcAt(cItem(root).s))}</span></td></tr>` : ''}
       </tbody></table>
       <p>${verdict}</p>
       ${failed ? `<p class="note warn">有 ${failed} 個道具的市場價格載入失敗，稍後重新選一次試試。</p>` : ''}
     </div>
-    <h3>要準備的材料</h3>
+    <h3>要準備的材料（照取得地點分組）</h3>
+    <div class="craft-tools">
+      <button class="chip" data-craft-copy="list">複製清單文字</button>
+      <button class="chip" data-craft-copy="link">複製分享連結</button>
+      <button class="chip" data-craft-clear>清除勾選</button>
+      <span id="craft-progress" class="note"></span>
+    </div>
+    <p class="note">拿到一樣就勾一樣，勾選只存在這台裝置的瀏覽器。分享連結會帶上道具、數量、做／買和自己採集的設定，不會帶勾選。</p>
     <div class="scroll-x"><table class="craft-list">
       <thead><tr><th>材料</th><th>數量</th><th>怎麼拿</th><th>小計（金幣）</th></tr></thead>
       <tbody>${buyRows}</tbody>
       <tfoot><tr><th colspan="3">合計</th><th class="num">${gilN(makeCost)}</th></tr></tfoot>
     </table></div>
-    ${makeRows ? `<h3>要自己做的</h3><ul class="craft-make">${makeRows}</ul>` : ''}
+    ${makeRows ? `<h3>要自己做的（照這個順序做）</h3><ul class="craft-make">${makeRows}</ul>` : ''}
     <h3>材料樹</h3>
     <p class="note">右邊是每一項的花費，自己做的是整批材料的合計。同一種材料出現在好幾個地方時，上面的清單會合併成整批一起算，所以總花費以「要準備的材料」的合計為準。</p>
     <div class="craft-tree">${treeHtml(root, qty, memo, 0)[0]}</div>`;
+  craftProgress();
+}
+
+// Group title and copy-text line for one thing to pick up. Groups sort market → NPC → gathering → unknown.
+const HOW_RANK = { market: 0, npc: 1, gather: 2, none: 3 };
+function pickup(id, p, n) {
+  const it = cItem(id);
+  const head = `${it.n} ×${n.toLocaleString()}`;
+  if (p.how === 'market') return ['市場布告板', `${head}・最低價每個 ${gilN(p.unit)} 金幣`];
+  if (p.how === 'npc') return [`NPC 商店・${it.s[2]}`, `${head}・${it.s[1]} X:${it.s[3]} Y:${it.s[4]}・每個 ${gilN(p.unit)} 金幣`];
+  if (p.how === 'gather') return [`採集・${(it.g?.length ? craft.data.nodes[it.g[0]] : craft.data.fish[it.f[0]])[0]}`, `${head}・${gatherWhere(it)[0]}`];
+  return ['查不到怎麼取得', head];
+}
+
+// Ticks are kept per item and amount, for the last 20 lists.
+const doneKey = () => `${craft.id}x${craft.qty}`;
+const craftDone = () => (craft.done ||= (() => { try { return JSON.parse(store.get('craft-done')) || {}; } catch (_) { return {}; } })());
+function setDone(ids) {
+  const all = craftDone();
+  delete all[doneKey()];
+  if (ids.length) all[doneKey()] = ids;
+  craft.done = Object.fromEntries(Object.entries(all).slice(-20));
+  store.set('craft-done', JSON.stringify(craft.done));
+}
+function craftProgress() {
+  const boxes = [...document.querySelectorAll('#craft-body [data-done]')];
+  boxes.forEach((b) => b.closest('tr, li').classList.toggle('done', b.checked));
+  $('#craft-progress').textContent = `已勾 ${boxes.filter((b) => b.checked).length} / ${boxes.length} 項`;
+}
+function craftText() {
+  const done = craftDone()[doneKey()] || [];
+  return [`${cItem(craft.id).n} ×${craft.qty} 的材料清單`,
+    ...craft.list.flatMap(([g, rows]) => ['', `【${g}】`, ...rows.map(([id, line]) => `${done.includes(id) ? '☑' : '☐'} ${line}`)]),
+    '', craftUrl()].join('\n');
+}
+
+// #craft-<id>[x<qty>][g][.<id>b|c ...]: item, amount, 「能採集的都自己採」, and each material flipped to buy (b) or craft (c).
+const CRAFT_LINK = /^craft-(\d+)(?:x(\d+))?(g?)((?:\.\d+[bc])*)$/;
+const craftHash = () => `#craft-${craft.id}${craft.qty > 1 ? `x${craft.qty}` : ''}${craft.gather ? 'g' : ''}`
+  + Object.entries(craft.force).filter(([id]) => id !== craft.id && craftIds(craft.id).has(id)).map(([id, to]) => `.${id}${to[0]}`).join('');
+const craftUrl = () => location.href.split('#')[0] + craftHash();
+const clampQty = (v) => Math.min(999, Math.max(1, Math.floor(Number(v)) || 1));
+function openCraftLink(m) {
+  setTab('craft');
+  loadCraft().then(() => {
+    if (!craft.data.items[m[1]]?.r) return;
+    $('#craft-qty').value = craft.qty = clampQty(m[2]);
+    $('#craft-gather').checked = craft.gather = !!m[3];
+    pickCraft(m[1], Object.fromEntries(m[4].split('.').slice(1).map((f) => [f.slice(0, -1), f.endsWith('b') ? 'buy' : 'craft'])));
+  }).catch(() => {});
+}
+
+async function copyText(btn, text) {
+  btn.dataset.label ||= btn.textContent;
+  try { await navigator.clipboard.writeText(text); btn.textContent = '已複製'; } catch (_) { btn.textContent = '複製失敗，瀏覽器不允許'; }
+  setTimeout(() => { btn.textContent = btn.dataset.label; }, 1500);
 }
 
 // The same item often has a recipe for several crafters; the calculator uses the lowest-level one.
@@ -993,12 +1071,11 @@ function otherJobs(id) {
   return others.length ? `${others.map(jobName).join('、')}也能做（材料可能不同）。` : '';
 }
 
-function pickCraft(id) {
+function pickCraft(id, force = {}) {
   craft.id = String(id);
-  craft.force = { [craft.id]: 'craft' };   // the item itself is always made; the summary compares with buying it
+  craft.force = { ...force, [craft.id]: 'craft' };   // the item itself is always made; the summary compares with buying it
   $('#craft-results').innerHTML = '';
   $('#craft-q').value = cItem(id).n;
-  try { history.replaceState(null, '', `#craft-${id}`); } catch (_) { /* ignore */ }
   renderCraft();
 }
 
@@ -1356,7 +1433,7 @@ function setTab(name, push) {
   // other tabs use their name (#faux, #tax, ...). pushState/replaceState
   // change the hash without scrolling or firing hashchange.
   const period = $('#week-select').value;
-  const hash = name === 'craft' && craft.id ? `#craft-${craft.id}`
+  const hash = name === 'craft' && craft.id ? craftHash()
     : name === 'week' && period ? `#${period}` : `#${name}`;
   if (hash !== location.hash) {
     try { history[push ? 'pushState' : 'replaceState'](null, '', hash); } catch (_) { /* ignore */ }
@@ -1370,7 +1447,12 @@ document.addEventListener('click', async (e) => {
   if (!t) return;
   if (t.dataset.tab) setTab(t.dataset.tab, true);
   else if (t.dataset.craft) pickCraft(t.dataset.craft);
-  else if (t.dataset.craftFlip) { craft.force[t.dataset.craftFlip] = t.dataset.to; renderCraft(); }
+  else if (t.dataset.craftFlip) {
+    if (t.dataset.to) craft.force[t.dataset.craftFlip] = t.dataset.to; else delete craft.force[t.dataset.craftFlip];   // '' = back to the default
+    renderCraft();
+  }
+  else if (t.dataset.craftCopy) copyText(t, t.dataset.craftCopy === 'link' ? craftUrl() : craftText());
+  else if ('craftClear' in t.dataset) { setDone([]); document.querySelectorAll('#craft-body [data-done]').forEach((b) => { b.checked = false; }); craftProgress(); }
   else if (t.dataset.world) toggleTaxWorld(Number(t.dataset.world));
   else if (t.dataset.job) {
     jobs.cur = jobs.cur === t.dataset.job ? null : t.dataset.job;
@@ -1413,9 +1495,9 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('hashchange', () => {
   const want = location.hash.slice(1);
   // Fashion data still loading (or failed): other tabs open now; init() reads a fashion link once the data arrives.
-  if (!state.weeks && !(TAB_NAMES.includes(want) && !FASHION.includes(want)) && !/^craft-\d+$/.test(want)) return;
-  const craftLink = want.match(/^craft-(\d+)$/);
-  if (craftLink) { setTab('craft'); loadCraft().then(() => { if (craft.data.items[craftLink[1]]?.r) pickCraft(craftLink[1]); }).catch(() => {}); }
+  const craftLink = want.match(CRAFT_LINK);
+  if (!state.weeks && !(TAB_NAMES.includes(want) && !FASHION.includes(want)) && !craftLink) return;
+  if (craftLink) openCraftLink(craftLink);
   else if (TAB_NAMES.includes(want)) setTab(want);
   else if (state.weeks && hasPeriod(want)) {
     $('#week-select').value = want; setTab('week'); renderWeek();
@@ -1429,9 +1511,16 @@ $('#q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer
 $('#slot-filter').addEventListener('change', runSearch);
 $('#craft-q').addEventListener('input', () => { clearTimeout(craftTimer); craftTimer = setTimeout(runCraftSearch, 200); });
 $('#craft-qty').addEventListener('change', () => {
-  craft.qty = Math.min(999, Math.max(1, Math.floor(Number($('#craft-qty').value)) || 1));
-  $('#craft-qty').value = craft.qty;
+  $('#craft-qty').value = craft.qty = clampQty($('#craft-qty').value);
   renderCraft();
+});
+$('#craft-gather').addEventListener('change', (e) => { craft.gather = e.target.checked; renderCraft(); });
+$('#craft-body').addEventListener('change', (e) => {
+  const id = e.target.dataset.done;
+  if (!id) return;
+  const ids = (craftDone()[doneKey()] || []).filter((x) => x !== id);
+  setDone(e.target.checked ? [...ids, id] : ids);
+  craftProgress();
 });
 $('#has-src').addEventListener('change', runSearch);
 // The switch sits on the two pages it affects (時尚品鑑 and 市場稅率); both copies stay in step.
@@ -1450,10 +1539,10 @@ serverSelects.forEach((sel) => sel.addEventListener('change', () => {
 
 (async function init() {
   const want = location.hash.slice(1);
-  const craftLink = want.match(/^craft-(\d+)$/);   // a shared link to one item's calculation
+  const craftLink = want.match(CRAFT_LINK);   // a shared link to one item's calculation
   // The other tabs don't need the fashion data, so their links (#faux etc. from Discord) open even if it fails to load.
   if (TAB_NAMES.includes(want) && !FASHION.includes(want)) setTab(want);
-  if (craftLink) { setTab('craft'); loadCraft().then(() => { if (craft.data.items[craftLink[1]]?.r) pickCraft(craftLink[1]); }).catch(() => {}); }
+  if (craftLink) openCraftLink(craftLink);
   loadNews().then(renderNotice);
   try {
     [state.weeks, state.items, state.dyes] = await Promise.all([

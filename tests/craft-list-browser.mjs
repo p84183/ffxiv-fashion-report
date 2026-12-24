@@ -1,0 +1,95 @@
+/* 製作計算的勾選清單、複製與分享連結（真實瀏覽器，市場價格用假資料）。
+   執行：npm i --no-save playwright-core && npx playwright-core install chromium
+         node tests/craft-list-browser.mjs
+   （或以 FAUX_CHROMIUM 指定既有 Chromium 執行檔路徑） */
+import { chromium } from 'playwright-core';
+import http from 'http';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'site');
+let failures = 0;
+const check = (name, ok) => { console.log((ok ? 'PASS' : 'FAIL') + ' ' + name); if (!ok) failures++; };
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const srv = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split('?')[0]);
+  if (p === '/') p = '/index.html';
+  fs.readFile(path.join(root, p), (e, d) => {
+    if (e) { res.writeHead(404); res.end(); }
+    else { res.writeHead(200, { 'content-type': types[path.extname(p)] || 'text/plain' }); res.end(d); }
+  });
+});
+await new Promise((r) => srv.listen(0, r));
+const base = `http://127.0.0.1:${srv.address().port}/`;
+const browser = await chromium.launch(process.env.FAUX_CHROMIUM ? { executablePath: process.env.FAUX_CHROMIUM } : {});
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+// Every tradable item sells for 1,000 on the market, so the 9-gil NPC materials are bought from the NPC.
+await ctx.route('https://universalis.app/**', (route) => {
+  const ids = new URL(route.request().url()).pathname.split('/').pop().split(',');
+  const at = Date.now();
+  const item = (id) => ({ itemID: Number(id), lastUploadTime: at, worldUploadTimes: { 1: at }, listings: [{ pricePerUnit: 1000, worldName: 'x', worldID: 1 }] });
+  route.fulfill({ json: ids.length > 1 ? { items: Object.fromEntries(ids.map((id) => [id, item(id)])) } : item(ids[0]) });
+});
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+
+// 變種劍 (1602): 青銅錠 is crafted, 楓木木材/骨片 come from an NPC, crystals from the market.
+await page.goto(`${base}#craft-1602x2`);
+await page.waitForSelector('#craft-progress');
+check('連結帶的數量有套用', await page.inputValue('#craft-qty') === '2');
+const groups = await page.$$eval('.craft-list tr.grp th', (ths) => ths.map((t) => t.textContent));
+check('材料照地點分組（市場、NPC 所在地）', groups[0] === '市場布告板' && groups.includes('NPC 商店・格里達尼亞舊街'));
+const total = await page.locator('#craft-body [data-done]').count();
+check('進度顯示 0 / 全部', (await page.textContent('#craft-progress')) === `已勾 0 / ${total} 項`);
+
+await page.locator('#craft-body [data-done]').first().check();
+check('勾選後進度和刪除線更新', (await page.textContent('#craft-progress')) === `已勾 1 / ${total} 項`
+  && await page.locator('.craft-list tr.done').count() === 1);
+await page.reload();
+await page.waitForSelector('#craft-progress');
+check('重新整理後勾選還在', (await page.textContent('#craft-progress')) === `已勾 1 / ${total} 項`);
+
+await page.click('[data-craft-copy="list"]');
+const text = await page.evaluate(() => navigator.clipboard.readText());
+check('複製的清單有標題、分組、勾選和連結', text.startsWith('變種劍 ×2 的材料清單') && text.includes('【NPC 商店・格里達尼亞舊街】')
+  && text.includes('☑') && text.includes('☐') && text.trim().endsWith('#craft-1602x2'));
+check('按鈕顯示已複製', (await page.textContent('[data-craft-copy="list"]')) === '已複製');
+
+// Flipping a material and turning on 「能採集的都自己採」 both go into the share link.
+await page.locator('[data-craft-flip]').first().click();
+await page.check('#craft-gather');
+await page.waitForSelector('#craft-progress');
+await page.click('[data-craft-copy="link"]');
+const link = await page.evaluate(() => navigator.clipboard.readText());
+check('分享連結帶上數量、採集設定和改過的做／買', /#craft-1602x2g\.\d+[bc]$/.test(link));
+check('採集模式下能採的材料歸到採集地點', (await page.$$eval('.craft-list tr.grp th', (ths) => ths.map((t) => t.textContent))).some((g) => g.startsWith('採集・')));
+
+await page.locator('.craft-list [data-craft-flip][data-to="buy"]').first().click();
+await page.waitForSelector('#craft-progress');
+check('採集模式下清單裡改成直接買後，可以按「改成自己採」改回', await page.locator('.craft-list [data-craft-flip][data-to=""]').count() === 1);
+await page.click('.craft-list [data-craft-flip][data-to=""]');
+await page.waitForSelector('#craft-progress');
+check('改回自己採後連結回到原樣', await page.evaluate(() => location.href) === link);
+
+const other = await browser.newPage();
+await other.route('https://universalis.app/**', (route) => route.abort());
+await other.goto(link);
+await other.waitForSelector('#craft-progress');
+check('打開分享連結還原同一份設定', await other.isChecked('#craft-gather') && await other.inputValue('#craft-qty') === '2'
+  && await other.evaluate(() => location.href) === link);
+check('別人打開分享連結不帶勾選', (await other.textContent('#craft-progress')).startsWith('已勾 0 /'));
+
+await page.click('[data-craft-clear]');
+check('清除勾選', (await page.textContent('#craft-progress')).startsWith('已勾 0 /'));
+check('舊的 #craft-<id> 連結還能用', await (async () => {
+  await page.goto(`${base}#craft-5065`); await page.waitForSelector('#craft-progress');
+  return await page.inputValue('#craft-qty') === '1' && (await page.textContent('.craft-sum h3')).includes('秘銀錠');
+})());
+check('沒有 JS 錯誤', errors.length === 0);
+await browser.close();
+srv.close();
+process.exit(failures ? 1 : 0);

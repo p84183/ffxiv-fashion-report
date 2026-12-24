@@ -263,7 +263,12 @@ button.link { font: inherit; font-size: 13px; background: none; border: 0; paddi
 .craft-tree ul { list-style: none; margin: 0; padding-left: 18px; border-left: 1px dashed var(--line); }
 .craft-tree .node { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; padding: 3px 0; }
 .craft-tree .cost { margin-left: auto; color: var(--muted); white-space: nowrap; }
-.craft-make { margin: 0; padding-left: 20px; font-size: 14px; }
+.craft-make { margin: 0; padding-left: 0; list-style: none; font-size: 14px; }
+.craft-make li { padding: 3px 0; }
+.craft-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.craft-list tr.grp th { background: var(--accent-soft); font-weight: 600; }
+.craft-list tr.done, .craft-make .done { opacity: .5; }
+.craft-list tr.done label, .craft-make .done label { text-decoration: line-through; }
 @media (max-width: 520px) {
   /* Each material becomes a small card: name, amount and subtotal on top, how to get it below. */
   .craft-list thead { display: none; }
@@ -273,6 +278,9 @@ button.link { font: inherit; font-size: 13px; background: none; border: 0; paddi
   .craft-list td:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
   .craft-list td:first-child { white-space: normal; }
   .craft-list tfoot th[colspan] { grid-column: 1 / 3; }
+  .craft-list tr.grp th { grid-column: 1 / -1; }
+  .craft-cmp tr { display: grid; padding: 2px 0; }
+  .craft-cmp td.num { text-align: left; }
 }
 
 /* ---------- 奇談遊記 (Faux Hollows) ---------- */

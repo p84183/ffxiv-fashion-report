@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FFXIV 小幫手</title>
 <meta name="description" content="FF14 繁中服小工具：時尚品鑑每週滿分 / 80 分搭配與取得方式、市場稅率與價格、職業技能、奇談遊記、仙人微彩期望值、天書奇談、官方公告。">
-<link rel="stylesheet" href="style.css?v=20261226">
+<link rel="stylesheet" href="style.css?v=20261226b">
 </head>
 <body>
 <header class="top">
@@ -85,6 +85,7 @@
     <div class="craft-bar">
       <input id="craft-q" type="search" aria-label="要製作的道具" placeholder="輸入想做的道具名稱，例如：秘銀錠" autocomplete="off">
       <label>數量 <input id="craft-qty" type="number" min="1" max="999" value="1" inputmode="numeric"></label>
+      <label><input id="craft-gather" type="checkbox"> 能採集的材料都自己採（不算進成本）</label>
     </div>
     <div id="craft-results"></div>
     <div id="craft-body"><p class="empty">輸入想做的道具，會列出全部材料（包含要先做的中間材料）、哪裡採集或購買，並用繁中服市場價格算自己做還是直接買划算。第一次使用會載入配方資料（約 300 KB）。</p></div>
@@ -127,7 +128,7 @@
   <p>FINAL FANTASY XIV © SQUARE ENIX CO., LTD. 本站是玩家自製的非官方網站，與 SQUARE ENIX 及繁中版營運商無關。</p>
   <span id="build-info"></span>
 </footer>
-<script src="app.js?v=20261226"></script>
+<script src="app.js?v=20261226b"></script>
 <script src="faux-solver.js?v=20261222" defer></script>
 <script src="faux.js?v=20261226" defer></script>
 <script src="cactpot.js?v=20261226" defer></script>
