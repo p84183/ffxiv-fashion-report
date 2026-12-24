@@ -236,7 +236,7 @@ def parse_dye(comment, dyes_by_zh):
         if not d:
             continue  # typo'd or free-text line, not a colour we can show
         seen.add(key)
-        dyes.append({'slot': key, 'shade': shade, 'color': color, 'hex': d.get('hex'),
+        dyes.append({'slot': key, 'shade': shade, 'color': d.get('zt'), 'hex': d.get('hex'),
                      'item': d.get('item'), 'stain': d.get('id'), 'note': (note or '').strip(),
                      'tw': d.get('n'), 'item_tw': d.get('item_tw')})
     # The 80-point tips run from the first "80分" heading to the closing reminders.
@@ -360,7 +360,7 @@ def main():
         if 'notes' in w:
             w['notes'] = {k: TO_TW(v) for k, v in w['notes'].items()}
         for d in w.get('dyes', []):
-            d['shade'], d['color'], d['note'] = TO_TW(d['shade']), TO_TW(d['color']), TO_TW(d['note'])
+            d['shade'], d['note'] = TO_TW(d['shade']), TO_TW(d['note'])
         if w.get('easy80'):
             w['easy80'] = TO_TW(w['easy80'])
 
@@ -392,7 +392,7 @@ def main():
             d = last_entry[stain]
             return {k: d[k] for k in ('color', 'hex', 'item', 'stain', 'note', 'tw', 'item_tw', 'note_tw') if k in d}
         d = dyes_by_id[stain]
-        return {'color': TO_TW(d['zh']), 'hex': d.get('hex'), 'item': d.get('item'), 'stain': stain,
+        return {'color': d['zt'], 'hex': d.get('hex'), 'item': d.get('item'), 'stain': stain,
                 'note': '', 'tw': d.get('n'), 'item_tw': d.get('item_tw'), 'note_tw': ''}
 
     def rotate(period, shade):

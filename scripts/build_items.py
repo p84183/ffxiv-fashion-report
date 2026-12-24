@@ -276,7 +276,9 @@ for r in read_csv("Stain.csv"):
     legacy = transient.get(sid, "0")
     if legacy != "0" and legacy in items_db:
         targets.setdefault(legacy, {"slot": "染劑"})
-    dyes.append({"id": int(sid), "n": tw, "zh": name, "zt": TO_TW(name), "hex": f"#{color:06x}",
+    # CN name in Traditional; where only s2tw's variants differ (臺地紅 / 台地紅) keep the 繁中 spelling.
+    zt = tw if TO_TW(tw) == TO_TW(name) else TO_TW(name)
+    dyes.append({"id": int(sid), "n": tw, "zh": name, "zt": zt, "hex": f"#{color:06x}",
                  "shade": shade, "o": sub, "item": int(dye_item),
                  "item_tw": int(legacy) if legacy != "0" and old.get("tw") else None})
 
