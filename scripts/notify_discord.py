@@ -15,6 +15,8 @@ import os
 import sys
 import urllib.request
 
+import jsonfile
+
 SLOT_LABEL = {
     'weapon': '武器', 'head': '頭部', 'body': '身體', 'hands': '手部', 'legs': '腿部', 'feet': '腳部',
     'ears': '耳飾', 'neck': '項鍊', 'wrist': '手鐲', 'ringR': '右手戒指', 'ringL': '左手戒指',
@@ -240,8 +242,7 @@ def main():
         req = urllib.request.Request(f'{base}?wait=true', data=body.encode('utf-8'),
                                      headers={'Content-Type': 'application/json', 'User-Agent': 'ffxiv-fashion-report'})
         msg_id = json.loads(urllib.request.urlopen(req, timeout=30).read() or b'{}').get('id')
-    with open(state_path, 'w', encoding='utf-8') as f:
-        json.dump({'period': week['period'], 'dyes': has_dyes, 'id': msg_id, 'hash': digest, 'suffix': suffix}, f)
+    jsonfile.save(state_path, {'period': week['period'], 'dyes': has_dyes, 'id': msg_id, 'hash': digest, 'suffix': suffix})
     print(f'{"edited" if edit else "sent"} week {week["period"]} (dyes: {has_dyes})')
 
 

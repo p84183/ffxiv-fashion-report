@@ -15,6 +15,8 @@ import os
 import sys
 import urllib.request
 
+import jsonfile
+
 WEEKDAY = '一二三四五六日'
 
 
@@ -60,8 +62,7 @@ def main():
     req = urllib.request.Request(url.split('?')[0], data=body.encode('utf-8'),
                                  headers={'Content-Type': 'application/json', 'User-Agent': 'ffxiv-fashion-report'})
     urllib.request.urlopen(req, timeout=30).read()
-    with open(state_path, 'w', encoding='utf-8') as f:
-        json.dump({'patch': idx['patch']}, f)
+    jsonfile.save(state_path, {'patch': idx['patch']})
     print(f'announced skill changes for patch {idx["patch"]}')
 
 

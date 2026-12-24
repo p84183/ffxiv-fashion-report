@@ -24,6 +24,7 @@ from opencc import OpenCC
 sys.path.insert(0, os.path.dirname(__file__))
 from build_weeks import SNAPSHOT_FILE, SLOT_KEYS, parse_desc, text  # noqa: E402
 from week_done import current_period  # noqa: E402
+import jsonfile  # noqa: E402
 
 TO_TW = OpenCC('s2tw').convert
 RECENT = 8  # weeks to compare against the videos
@@ -52,8 +53,7 @@ def track(state_path, errors):
                 state['alerted'] = True
             except Exception as e:  # try again on the next run
                 print(f'::warning::Discord alert failed: {e}')
-    with open(state_path, 'w', encoding='utf-8') as f:
-        json.dump(state, f)
+    jsonfile.save(state_path, state)
     out = os.environ.get('GITHUB_OUTPUT')
     if out:
         with open(out, 'a') as f:

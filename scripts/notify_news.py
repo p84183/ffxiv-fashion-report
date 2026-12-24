@@ -21,6 +21,8 @@ import re
 import sys
 import urllib.request
 
+import jsonfile
+
 BASE = 'https://www.ffxiv.com.tw/web/news/'
 LISTS = ['news_list.aspx', 'news_list.aspx?page=2', 'news_list.aspx?category=3']
 TZ = dt.timezone(dt.timedelta(hours=8))   # the official site writes Taiwan time
@@ -202,8 +204,7 @@ def main():
                      'reminded': sorted(i for i in reminded | {p['id'] for p in soon} if i in live)}
         if new_state != state:
             state = new_state
-            with open(state_path, 'w', encoding='utf-8') as f:
-                json.dump(state, f, ensure_ascii=False, indent=1)
+            jsonfile.save(state_path, state, ensure_ascii=False, indent=1)
 
 
 if __name__ == '__main__':
