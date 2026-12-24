@@ -386,7 +386,7 @@ function renderWeek() {
   if (!week) {
     ['#week-head', '#week-summary', '#week-notes'].forEach((id) => { $(id).innerHTML = ''; });
     $('#week-body').innerHTML = '<p class="empty">載入往期資料中…</p>';
-    ensureAllWeeks().then(renderWeek, (err) => { $('#week-body').innerHTML = `<p class="empty">往期資料載入失敗：${esc(err.message)}</p>`; });
+    ensureAllWeeks().then(renderWeek, (err) => { $('#week-body').innerHTML = `<p class="empty">往期資料載入失敗：${esc(err.message)}，重新選一次期數再試。</p>`; });
     return;
   }
   const latest = isCurrent(week);
