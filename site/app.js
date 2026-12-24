@@ -134,7 +134,8 @@ function itemChip(id) {
   return `<button class="chip" data-item="${id}">${esc(it.n)}<span class="sub">${esc(srcShort(it))}</span>${missing}${priceSlot(id)}</button>`;
 }
 
-function showItem(id) {
+let detailFrom = null;   // the button that opened 取得方式; keyboard focus goes back to it on close
+function showItem(id, from) {
   const it = state.items[id] || (state.allItems && state.allItems[id]);
   if (!it) return;
   // Easiest first, same order as the rest of the site.
@@ -142,11 +143,21 @@ function showItem(id) {
   const alt = [it.zh && it.zh !== it.n ? it.zh : '', it.en].filter(Boolean).join('／');
   const el = $('#detail');
   el.innerHTML = `<div class="inner"><button class="close">關閉</button>
-    <h2>${esc(it.n)}</h2><div class="alt">${esc(it.s || '')}${alt ? `｜${esc(alt)}` : ''}${isTW() && it.notw ? '｜台港澳版尚未實裝' : ''}</div>
+    <h2 id="detail-title">${esc(it.n)}</h2><div class="alt">${esc(it.s || '')}${alt ? `｜${esc(alt)}` : ''}${isTW() && it.notw ? '｜台港澳版尚未實裝' : ''}</div>
     ${isTW() ? `<p class="market" data-market="${id}"><span class="note">市場價格載入中…</span></p>` : ''}
     ${src ? `<ul class="src">${src}</ul>` : '<p class="note">資料庫裡沒有這件的取得方式（可能是活動、特典或已絕版）。</p>'}</div>`;
   el.hidden = false;
+  detailFrom = from;
+  el.focus({ preventScroll: true });
   if (isTW()) fillMarket(id);
+}
+
+function closeDetail() {
+  const el = $('#detail');
+  if (el.hidden) return;
+  const hadFocus = el.contains(document.activeElement);
+  el.hidden = true;
+  if (hadFocus) detailFrom?.focus({ preventScroll: true });
 }
 
 /* ---------- weekly view ---------- */
@@ -1287,7 +1298,7 @@ async function nextQuiz(abbr) {
   jobs.quiz.q = q;
   el.innerHTML = `<div class="card quiz"><div class="plan-head">${q.q}</div>
     <div class="opts">${q.opts.map((o, i) => `<button class="opt" data-opt="${i}">${o.html}</button>`).join('')}</div>
-    <div class="quiz-foot"><span class="note">答對 ${jobs.quiz.right} / ${jobs.quiz.total}</span><button class="chip" data-quiz-close>結束練習</button></div></div>`;
+    <div class="quiz-foot" aria-live="polite"><span class="note">答對 ${jobs.quiz.right} / ${jobs.quiz.total}</span><button class="chip" data-quiz-close>結束練習</button></div></div>`;
 }
 
 function answerQuiz(i) {
@@ -1317,11 +1328,15 @@ function setTab(name, push) {
   document.querySelectorAll('.tabs button').forEach((b) => {
     const on = b.dataset.tab === (inFashion ? 'fashion' : name);
     b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;   // one tab stop per bar; arrow keys move inside it
     // Narrow screens: scroll the tab bar sideways (never the page) so the open tab shows.
     const bar = b.parentElement.getBoundingClientRect(), r = b.getBoundingClientRect();
     if (on && (r.left < bar.left || r.right > bar.right)) b.parentElement.scrollLeft += r.left - bar.left - (bar.width - r.width) / 2;
   });
-  document.querySelectorAll('.subtabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  document.querySelectorAll('.subtabs button').forEach((b) => {
+    b.setAttribute('aria-selected', String(b.dataset.tab === name));
+    b.tabIndex = b.dataset.tab === name ? 0 : -1;
+  });
   $('#fashion-bar').hidden = !inFashion;
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${name}`; });
   // Only on a click: a shared link or reload shouldn't pop up the phone keyboard.
@@ -1351,7 +1366,7 @@ function setTab(name, push) {
 document.addEventListener('click', async (e) => {
   const t = e.target.closest('button, a');
   // A click anywhere outside the open 取得方式 sheet closes it (a click on another item swaps it instead).
-  if (!$('#detail').hidden && !e.target.closest('#detail') && !(t && t.dataset.item)) $('#detail').hidden = true;
+  if (!e.target.closest('#detail') && !(t && t.dataset.item)) closeDetail();
   if (!t) return;
   if (t.dataset.tab) setTab(t.dataset.tab, true);
   else if (t.dataset.craft) pickCraft(t.dataset.craft);
@@ -1380,10 +1395,20 @@ document.addEventListener('click', async (e) => {
     fillPrices();
   } else if (t.dataset.item) {
     if (!state.items[t.dataset.item] && !state.allItems) await ensureAllItems().catch(() => {});
-    showItem(t.dataset.item);
-  } else if (t.classList.contains('close')) $('#detail').hidden = true;
+    showItem(t.dataset.item, t);
+  } else if (t.classList.contains('close')) closeDetail();
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#detail').hidden = true; });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeDetail();
+  // Tab bars: arrow keys, Home and End switch tabs (the usual tabs keyboard pattern).
+  if (e.target.getAttribute('role') !== 'tab') return;
+  const tabs = [...e.target.parentElement.children], n = tabs.length, i = tabs.indexOf(e.target);
+  const to = { ArrowLeft: (i + n - 1) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  setTab(tabs[to].dataset.tab);
+  tabs[to].focus();
+});
 // Back/forward or a pasted link: restore the tab named in the hash.
 window.addEventListener('hashchange', () => {
   const want = location.hash.slice(1);
