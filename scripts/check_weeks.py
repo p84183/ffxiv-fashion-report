@@ -23,6 +23,7 @@ from opencc import OpenCC
 
 sys.path.insert(0, os.path.dirname(__file__))
 from build_weeks import SNAPSHOT_FILE, SLOT_KEYS, parse_desc, text  # noqa: E402
+from week_done import current_period  # noqa: E402
 
 TO_TW = OpenCC('s2tw').convert
 RECENT = 8  # weeks to compare against the videos
@@ -77,9 +78,13 @@ def main():
         errors.append(f'periods are not consecutive: {gaps[:5]}')
 
     top = weeks[0]
-    today = datetime.datetime.now(datetime.timezone.utc).date()
-    if datetime.date.fromisoformat(top['date']) > today:
-        errors.append(f'newest week {top["period"]} starts {top["date"]}, after today ({today})')
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if datetime.date.fromisoformat(top['date']) > now.date():
+        errors.append(f'newest week {top["period"]} starts {top["date"]}, after today ({now.date()})')
+    # A snapshot that stopped updating still agrees with itself, so check the calendar too.
+    if top['period'] < current_period(now):
+        errors.append(f'newest week is {top["period"]} but week {current_period(now)} has started; '
+                      'the snapshot has not been updated')
 
     # The snapshot's own numbering: metadata and its newest history entry must
     # agree with each other and with what build_weeks.py produced.

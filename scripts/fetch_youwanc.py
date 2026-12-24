@@ -4,6 +4,7 @@ Usage: python scripts/fetch_youwanc.py <out_dir>
 Writes <out_dir>/public-fashion-snapshot.json, but only after validating its
 shape: if the endpoint's schema drifts, this exits non-zero and writes nothing,
 so the workflow keeps the last good data instead of building from bad input.
+A snapshot older than the one already saved (a CDN rollback) is ignored too.
 """
 import json
 import os
@@ -76,11 +77,17 @@ def main():
         latest, count = validate(json.loads(raw.decode('utf-8')))
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as e:
         sys.exit(f'youwanc snapshot failed validation, keeping last good data: {e}')
+    path = os.path.join(out_dir, FILENAME)
+    if os.path.exists(path):
+        saved = json.load(open(path, encoding='utf-8'))['metadata']['latestPeriod']
+        if latest < saved:
+            print(f'::warning::youwanc snapshot went back to period {latest} (have {saved}); keeping ours')
+            return
     os.makedirs(out_dir, exist_ok=True)
     tmp = os.path.join(out_dir, FILENAME + '.tmp')
     with open(tmp, 'wb') as f:
         f.write(raw)
-    os.replace(tmp, os.path.join(out_dir, FILENAME))
+    os.replace(tmp, path)
     print(f'youwanc snapshot: latest period {latest}, {count} periods')
 
 

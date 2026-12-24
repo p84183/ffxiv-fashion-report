@@ -306,7 +306,7 @@ function renderDyeGuess(week) {
   const famRow = fams.length
     ? `<div class="dye"><b>各色系本期精準色</b> ${fams.map((c) => `<span class="fam"><span class="note">${esc(c.shade)}</span>${dyeChip(c)}</span>`).join(' ')}</div>`
     : '';
-  return `<h3>染色推測</h3><p class="note">色系依往期同部位、同提示推測（約 98% 相同）。精準色是遊戲每週照固定順序輪替，同一週同色系的部位都染同一色，依此從上一期往後推算${chk && chk.total ? `，第 ${chk.from} 期起回測 ${chk.hits}/${chk.total} 命中` : ''}。依國服資料推算，台港澳服尚未驗證${week.period === state.weeks.latest ? '；正式答案出來後會自動換掉' : ''}。</p>
+  return `<h3>染色推測</h3><p class="note">色系依往期同部位、同提示推測（約 98% 相同）。精準色是遊戲每週照固定順序輪替，同一週同色系的部位都染同一色，依此從上一期往後推算${chk && chk.total ? `，第 ${chk.from} 期起回測 ${chk.hits}/${chk.total} 命中` : ''}。依國服資料推算，台港澳服尚未驗證${isCurrent(week) ? '；正式答案出來後會自動換掉' : ''}。</p>
     <div class="card plan guess">${rows}${famRow}</div>`;
 }
 
@@ -359,19 +359,25 @@ function renderSummary(week) {
       <div class="sum-gear">${gear}</div><div class="sum-dye">${dye}</div></div>`;
   }).join('');
   const status = dyes.size ? '<span class="badge b-sheet">染色答案已公布</span>'
-    : `<span class="badge ${guess.size ? 'b-guess' : 'b-none'}">${week.period === state.weeks.latest ? '染色未公布' : '沒有染色資料'}${guess.size ? '，「？」是推算' : ''}</span>`;
-  return `<div class="summary card"><div class="sum-head"><b>本週答案總覽</b>${status}</div>${rows}
+    : `<span class="badge ${guess.size ? 'b-guess' : 'b-none'}">${isCurrent(week) ? '染色未公布' : '沒有染色資料'}${guess.size ? '，「？」是推算' : ''}</span>`;
+  return `<div class="summary card"><div class="sum-head"><b>這期答案總覽</b>${status}</div>${rows}
     <p class="note">裝備列出最好拿的一件，點一下看取得方式；完整清單在下方。</p></div>`;
 }
 
+// The newest week in the data is only this week's until the next reset (Tuesday 16:00 UTC+8);
+// if the source stops updating, the site must not keep calling it 本期.
+const isCurrent = (week) => week.period === state.weeks.latest
+  && Date.now() < Date.parse(`${week.date}T16:00:00+08:00`) + 7 * 86400000;
+
 function renderWeek() {
   const week = state.weeks.weeks.find((w) => String(w.period) === $('#week-select').value) || state.weeks.weeks[0];
-  const latest = week.period === state.weeks.latest;
+  const latest = isCurrent(week);
+  const behind = !latest && week.period === state.weeks.latest;
   // Old weeks without dye answers never got them into the sheet; only the newest week is still waiting.
   const noDyes = latest
     ? '這期的染色答案還沒公布（攻略影片通常週五至週六出），公布後會自動更新。'
-    : '這期的表格沒有染色答案資料。';
-  $('#week-head').innerHTML = `<div class="meta">第 ${week.period} 期｜國服 ${week.date} 起的一週${latest ? '<span class="badge b-sheet">本期</span>' : ''}</div>
+    : behind ? '資料來源還沒更新到本週，這期沒有收錄到染色答案。' : '這期的表格沒有染色答案資料。';
+  $('#week-head').innerHTML = `<div class="meta">第 ${week.period} 期｜國服 ${week.date} 起的一週${latest ? '<span class="badge b-sheet">本期</span>' : behind ? '<span class="badge b-none">資料還沒更新到本週</span>' : ''}</div>
     <div class="theme">${esc(week.theme)}</div>`;
   $('#week-summary').innerHTML = renderSummary(week);
 
@@ -505,14 +511,16 @@ const taxLabel = (v) => (v >= 5 ? '不減稅' : `減稅 ${v}%`);
 async function taxWorlds() {
   if (!tax.dcs) {
     const [dcs, worlds] = await Promise.all([getJSON(`${UNIVERSALIS}/data-centers`), getJSON(`${UNIVERSALIS}/worlds`)]);
-    tax.dcs = dcs;
+    tax.dcs = dcs.map((dc) => ({ ...dc, worlds: dc.worlds.map(Number) }));
     tax.names = Object.fromEntries(worlds.map((w) => [w.id, w.name]));
   }
   return tax.dcs.filter((dc) => dc.region === TAX_REGION[state.server]);
 }
 
 async function taxRates(world) {
-  if (!tax.rates[world]) tax.rates[world] = getJSON(`${UNIVERSALIS}/tax-rates?world=${world}`).catch((err) => { delete tax.rates[world]; throw err; });
+  if (!tax.rates[world]) tax.rates[world] = getJSON(`${UNIVERSALIS}/tax-rates?world=${world}`)
+    .then((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Number(v)])))   // numbers only: they go into HTML
+    .catch((err) => { delete tax.rates[world]; throw err; });
   return tax.rates[world];
 }
 
@@ -594,8 +602,9 @@ function marketEntry(v) {
   // as the world that was checked longest ago (worlds never uploaded are 0 and left out).
   const times = v.worldUploadTimes || {};
   const known = Object.values(times).filter(Boolean);
-  if (l) return { price: l.pricePerUnit, world: l.worldName, hq: l.hq, at: times[l.worldID] || v.lastUploadTime };
-  return { none: true, at: known.length ? Math.min(...known) : v.lastUploadTime };
+  // Numbers only: these values go into the page's HTML.
+  if (l) return { price: Number(l.pricePerUnit), world: l.worldName, hq: !!l.hq, at: Number(times[l.worldID] || v.lastUploadTime) };
+  return { none: true, at: Number(known.length ? Math.min(...known) : v.lastUploadTime) };
 }
 
 function loadPrices(ids) {

@@ -9,7 +9,7 @@ The sheet itself has no dye answers, so this is where they come from.
 
 Writes <out_dir>/videos.json as {period: {bvid, aid, title, pubdate, desc, dye}}.
 Without --all only the newest page of videos is checked; weeks already cached with
-a dye comment are skipped either way.
+a dye comment are skipped either way once the video is a week old.
 """
 import http.cookiejar
 import json
@@ -94,12 +94,16 @@ def main():
             continue
         period = m.group(1)
         old = cache.get(period)
-        # Old videos without a dye comment won't grow one; only recheck the last few weeks.
-        settled = old and (old.get('dye') or time.time() - v['pubdate'] > 14 * 86400)
+        # The dye comment can be posted or finished days after the video, so keep
+        # rechecking this week's video; older ones won't change.
+        settled = old and time.time() - v['pubdate'] > (7 if old.get('dye') else 14) * 86400
         if old and old.get('bvid') == v['bvid'] and old.get('full_desc') and settled:
             continue
         entry = {'bvid': v['bvid'], 'aid': v['aid'], 'title': v['title'], 'pubdate': v['pubdate'],
                  'desc': v.get('desc', '')}
+        # The list's desc is cut at 255 chars; keep the full one we have if the view call fails.
+        if old and old.get('bvid') == v['bvid'] and old.get('full_desc'):
+            entry['desc'], entry['full_desc'] = old['desc'], True
         time.sleep(1.2)
         view = get(f'https://api.bilibili.com/x/web-interface/wbi/view?bvid={v["bvid"]}')
         if view and view.get('desc'):
