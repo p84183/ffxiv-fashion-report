@@ -112,11 +112,11 @@
     html += '</div>';
     if (k < SEALS) {
       html += '<table class="tails-table"><tbody>' +
-        '<tr><th>不重新貼，直接貼完</th><td>' + pct(a.keep) + '</td></tr>' +
-        '<tr><th>現在重新貼一次（之後照建議）</th><td>' + (a.now < 0 ? '現在不能用' : pct(a.now)) + '</td></tr>' +
-        '<tr><th>照建議做（剩餘奇想點用在最好的時機）</th><td>' + pct(a.best) + '</td></tr>' +
+        '<tr><th>不重新貼，一路貼到 9 張</th><td>' + pct(a.keep) + '</td></tr>' +
+        '<tr><th>現在重新貼，之後每貼一張都回來看建議</th><td>' + (a.now < 0 ? '現在不能用' : pct(a.now)) + '</td></tr>' +
+        '<tr><th>從現在起每一步都照這頁的建議做</th><td>' + pct(a.best) + '</td></tr>' +
         '</tbody></table>';
-      html += '<p class="note">直接貼完的機率：' + TARGETS.map(function (t) { return t.label + ' ' + pct(sol(t.n).V[state.mask * P]); }).join('、') + '。</p>';
+      html += '<p class="note">不重新貼、一路貼到 9 張的機率：' + TARGETS.map(function (t) { return t.label + ' ' + pct(sol(t.n).V[state.mask * P]); }).join('、') + '。</p>';
     }
     html += '<p class="note">點格子標出遊戲裡已經貼上印花的位置，再選目前的奇想點。印花會隨機貼在空格；「重新貼」花 2 點，' +
       '把已貼的印花全部隨機重貼，只在貼了 3～7 張時能用。機率是精確計算，不是模擬，但沒有算進本週之後才拿到的奇想點，' +
