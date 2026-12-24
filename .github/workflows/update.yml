@@ -76,6 +76,7 @@ jobs:
       # A failure (or a near-empty build, see build_items.py) keeps last week's item data
       # and doesn't hold up the fashion report.
       - name: Rebuild item data
+        id: items
         if: github.event.schedule == '41 9 * * 2' || inputs.rebuild_items
         continue-on-error: true
         run: |
@@ -95,6 +96,7 @@ jobs:
       # 製作計算機：繁中客戶端的配方、採集點和 NPC 商店價格（Teamcraft 已在上一步下載）。
       # 失敗時保留上週的資料，不影響時尚品鑑。
       - name: Rebuild crafting data
+        id: craft
         if: github.event.schedule == '41 9 * * 2' || inputs.rebuild_items
         continue-on-error: true
         run: python scripts/build_craft.py /tmp/tc/libs/data/src/lib/json site/data /tmp/tc745 || { git checkout -- site/data/craft.json; exit 1; }
@@ -103,6 +105,7 @@ jobs:
       # mainland data at the same patch (build_jobs.py reads the repo's history for that).
       # A failure here keeps last week's skill data and doesn't hold up the fashion report.
       - name: Rebuild job skill data
+        id: jobs
         if: github.event.schedule == '41 9 * * 2' || inputs.rebuild_items
         continue-on-error: true
         run: |
@@ -132,6 +135,7 @@ jobs:
           fi
 
       - name: Notify Discord
+        id: notify
         if: steps.check.outputs.ok == 'true'
         continue-on-error: true
         env:
@@ -159,8 +163,23 @@ jobs:
           git commit -m "Update fashion report data"
           # A PR or another run may have pushed while this ran; replay the data commit on top.
           # Where both touched the same generated file, keep this run's (newer) copy.
-          git pull --rebase -X theirs origin "$GITHUB_REF_NAME"
-          git push
+          # Retried: a lost push would lose the "already sent" state and post the week again.
+          for i in 1 2 3; do
+            git pull --rebase -X theirs origin "$GITHUB_REF_NAME" && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep $((i * 15))
+          done
+          exit 1
+
+      - name: Tell the dev channel a step failed
+        if: ${{ !cancelled() && (failure() || steps.items.outcome == 'failure' || steps.craft.outcome == 'failure' || steps.jobs.outcome == 'failure' || steps.notify.outcome == 'failure') }}
+        env:
+          URL: ${{ secrets.DISCORD_WEBHOOK_URL_DEV }}
+          MSG: 更新流程（${{ github.job }}）有步驟失敗，網站和通知先用上次的資料：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$URL" ] || exit 0
+          jq -n --arg c "$MSG" '{username: "FFXIV 小幫手・維護", content: $c, allowed_mentions: {parse: []}}' \
+            | curl -fsS -H 'Content-Type: application/json' -d @- "$URL"
 
   # Market tax rates (same Universalis data as the site's 市場稅率 tab) and the 繁中
   # official site's announcements. Runs on every schedule, even after the week is done,
@@ -175,6 +194,7 @@ jobs:
           ref: ${{ github.ref_name }}   # pick up the data commit the build job may have pushed
 
       - name: Check tax rates
+        id: tax
         continue-on-error: true
         env:
           DISCORD_WEBHOOK_URL: ${{ (github.event_name == 'schedule' || inputs.discord == 'prod') && secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL_DEV }}
@@ -186,6 +206,7 @@ jobs:
       # New posts → one Discord message; a game maintenance within 24h → one reminder.
       # Writes site/data/news.json (the site's 官方公告 tab) only when the posts change.
       - name: Check official announcements
+        id: news
         continue-on-error: true
         env:
           DISCORD_WEBHOOK_URL: ${{ (github.event_name == 'schedule' || inputs.discord == 'prod') && secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL_DEV }}
@@ -194,6 +215,7 @@ jobs:
 
       # Once per 繁中 patch: which jobs' skills changed (site/data/jobs, built on Tuesdays).
       - name: Announce job skill changes
+        id: jobann
         continue-on-error: true
         env:
           DISCORD_WEBHOOK_URL: ${{ (github.event_name == 'schedule' || inputs.discord == 'prod') && secrets.DISCORD_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL_DEV }}
@@ -218,5 +240,20 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898333+github-actions[bot]@users.noreply.github.com'
           git commit -m "Update market tax and announcements"
-          git pull --rebase -X theirs origin "$GITHUB_REF_NAME"
-          git push
+          # Retried: a lost push would lose the "already sent" state and post the week again.
+          for i in 1 2 3; do
+            git pull --rebase -X theirs origin "$GITHUB_REF_NAME" && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep $((i * 15))
+          done
+          exit 1
+
+      - name: Tell the dev channel a step failed
+        if: ${{ !cancelled() && (failure() || steps.tax.outcome == 'failure' || steps.news.outcome == 'failure' || steps.jobann.outcome == 'failure') }}
+        env:
+          URL: ${{ secrets.DISCORD_WEBHOOK_URL_DEV }}
+          MSG: 更新流程（${{ github.job }}）有步驟失敗，網站和通知先用上次的資料：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -n "$URL" ] || exit 0
+          jq -n --arg c "$MSG" '{username: "FFXIV 小幫手・維護", content: $c, allowed_mentions: {parse: []}}' \
+            | curl -fsS -H 'Content-Type: application/json' -d @- "$URL"

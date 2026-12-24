@@ -15,6 +15,8 @@ import os
 import sys
 import urllib.request
 
+import jsonfile
+
 UNIVERSALIS = 'https://universalis.app/api/v2'
 # Same order and names as TAX_CITIES in site/app.js.
 CITIES = [
@@ -108,8 +110,7 @@ def main():
                                  headers={'Content-Type': 'application/json', 'User-Agent': 'ffxiv-fashion-report'})
     urllib.request.urlopen(req, timeout=30).read()
     # Worlds that failed this time keep their last known rates.
-    with open(state_path, 'w', encoding='utf-8') as f:
-        json.dump({'rates': {**known, **fresh}}, f, ensure_ascii=False, sort_keys=True, indent=1)
+    jsonfile.save(state_path, {'rates': {**known, **fresh}}, ensure_ascii=False, sort_keys=True, indent=1)
     print(f'sent tax update for worlds {", ".join(changed)}')
 
 
