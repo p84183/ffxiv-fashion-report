@@ -1307,7 +1307,7 @@ function answerQuiz(i) {
 const FASHION = ['week', 'search', 'rules'];
 let fashionPage = 'week';
 
-const TAB_NAMES = ['week', 'search', 'rules', 'tax', 'craft', 'jobs', 'faux', 'cactpot', 'news'];
+const TAB_NAMES = ['week', 'search', 'rules', 'tax', 'craft', 'jobs', 'faux', 'cactpot', 'tails', 'news'];
 
 function setTab(name, push) {
   if (name === 'fashion') name = fashionPage;   // back to the page last open there
@@ -1331,6 +1331,7 @@ function setTab(name, push) {
   if (name === 'news') renderNews();
   if (name === 'jobs' && !$('#job-pick').children.length) renderJobs();
   if (push && name === 'craft' && !craft.id) $('#craft-q').focus();
+  if (name === 'tails') window.Tails?.show();   // tails.js is deferred; it opens itself if this tab is already showing
   // A link inside the page (e.g. 顏色與染劑對照) opens the new tab at its top, not mid-page.
   const top = document.querySelector('.tabs').getBoundingClientRect().top;
   if (push && top < 0) window.scrollBy(0, top);
