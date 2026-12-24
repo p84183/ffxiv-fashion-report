@@ -101,6 +101,9 @@ def main():
             continue
         entry = {'bvid': v['bvid'], 'aid': v['aid'], 'title': v['title'], 'pubdate': v['pubdate'],
                  'desc': v.get('desc', '')}
+        # The list's desc is cut at 255 chars; keep the full one we have if the view call fails.
+        if old and old.get('bvid') == v['bvid'] and old.get('full_desc'):
+            entry['desc'], entry['full_desc'] = old['desc'], True
         time.sleep(1.2)
         view = get(f'https://api.bilibili.com/x/web-interface/wbi/view?bvid={v["bvid"]}')
         if view and view.get('desc'):

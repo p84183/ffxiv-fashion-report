@@ -360,7 +360,7 @@ function renderSummary(week) {
   }).join('');
   const status = dyes.size ? '<span class="badge b-sheet">染色答案已公布</span>'
     : `<span class="badge ${guess.size ? 'b-guess' : 'b-none'}">${isCurrent(week) ? '染色未公布' : '沒有染色資料'}${guess.size ? '，「？」是推算' : ''}</span>`;
-  return `<div class="summary card"><div class="sum-head"><b>本週答案總覽</b>${status}</div>${rows}
+  return `<div class="summary card"><div class="sum-head"><b>這期答案總覽</b>${status}</div>${rows}
     <p class="note">裝備列出最好拿的一件，點一下看取得方式；完整清單在下方。</p></div>`;
 }
 
@@ -376,7 +376,7 @@ function renderWeek() {
   // Old weeks without dye answers never got them into the sheet; only the newest week is still waiting.
   const noDyes = latest
     ? '這期的染色答案還沒公布（攻略影片通常週五至週六出），公布後會自動更新。'
-    : behind ? '資料來源還沒更新到本週，這期也沒有染色答案。' : '這期的表格沒有染色答案資料。';
+    : behind ? '資料來源還沒更新到本週，這期沒有收錄到染色答案。' : '這期的表格沒有染色答案資料。';
   $('#week-head').innerHTML = `<div class="meta">第 ${week.period} 期｜國服 ${week.date} 起的一週${latest ? '<span class="badge b-sheet">本期</span>' : behind ? '<span class="badge b-none">資料還沒更新到本週</span>' : ''}</div>
     <div class="theme">${esc(week.theme)}</div>`;
   $('#week-summary').innerHTML = renderSummary(week);
