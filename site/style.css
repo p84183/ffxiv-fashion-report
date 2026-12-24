@@ -193,8 +193,6 @@ details.card summary { color: var(--text); font-size: 14px; }
 .act.flash { outline: 2px solid var(--accent); }
 .chg { font-size: 13px; margin: 4px 0 4px 36px; padding: 4px 8px; background: var(--accent-soft); border-radius: 6px; }
 .chg .old { color: var(--muted); text-decoration: line-through; }
-.chg-card { display: grid; gap: 4px; }
-.chg-card .chg { margin-left: 0; }
 .quiz { display: grid; gap: 10px; border-color: var(--accent); }
 .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
 .opt { font: inherit; font-size: 14px; text-align: left; color: var(--text); background: var(--chip); border: 1px solid transparent; border-radius: 8px; padding: 8px 10px; cursor: pointer; }

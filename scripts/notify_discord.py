@@ -185,7 +185,7 @@ def main():
                     continue
                 picked = [x for x in chosen if x.get('stain') == key]
                 options = [x for x in pool if x.get('stain') == key]
-                tail = f'**{d.get("tw") or d["color"]}**（{d.get("note_tw") or "取得方式不明"}）' + ('⚠ 非金幣商店' if hard(d) else '')
+                tail = f'**{d.get("tw") or d["color"]}**（{d.get("note_tw") or how(items.get(dye_id(d)) or {})}）' + ('⚠ 非金幣商店' if hard(d) else '')
                 done.add(key)
                 if len(options) <= len(picked):
                     lines += [f'**{label(x["slot"])}** {"這件直接" if x["slot"] == gear["slot"] else "任意可染色裝備"}染 ' + tail for x in picked]
@@ -232,14 +232,14 @@ def main():
     if edit and state.get('hash') == digest:
         print(f'week {week["period"]} already sent, unchanged')
         return
-    base = url.split('?')[0]
+    api = url.split('?')[0]
     if edit:
-        req = urllib.request.Request(f'{base}/messages/{state["id"]}', data=body.encode('utf-8'), method='PATCH',
+        req = urllib.request.Request(f'{api}/messages/{state["id"]}', data=body.encode('utf-8'), method='PATCH',
                                      headers={'Content-Type': 'application/json', 'User-Agent': 'ffxiv-fashion-report'})
         urllib.request.urlopen(req, timeout=30).read()
         msg_id = state['id']
     else:
-        req = urllib.request.Request(f'{base}?wait=true', data=body.encode('utf-8'),
+        req = urllib.request.Request(f'{api}?wait=true', data=body.encode('utf-8'),
                                      headers={'Content-Type': 'application/json', 'User-Agent': 'ffxiv-fashion-report'})
         msg_id = json.loads(urllib.request.urlopen(req, timeout=30).read() or b'{}').get('id')
     jsonfile.save(state_path, {'period': week['period'], 'dyes': has_dyes, 'id': msg_id, 'hash': digest, 'suffix': suffix})

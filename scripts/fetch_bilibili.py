@@ -2,10 +2,10 @@
 
 Usage: python scripts/fetch_bilibili.py <out_dir> [--all]
 
-The sheet's editors post a video every week whose description lists each slot's
+The youwanc.com editors post a video every week whose description lists each slot's
 answers with where to get them, and whose pinned/own comment carries the dye guide
 (【全部位染色攻略】: per slot, the colour family for +1 and the exact colour for +2).
-The sheet itself has no dye answers, so this is where they come from.
+The youwanc snapshot has no dye answers, so this is where they come from.
 
 Writes <out_dir>/videos.json as {period: {bvid, aid, title, pubdate, desc, dye}}.
 Without --all only the newest page of videos is checked; weeks already cached with
@@ -88,7 +88,7 @@ def main():
     get('https://api.bilibili.com/x/frontend/finger/spi')  # sets buvid cookies
     videos = list_videos(all_pages)
     print(f'{len(videos)} videos listed')
-    view_ok = True
+    desc_ok = True
     for v in videos:
         m = TITLE.search(v['title'])
         if not m or '手游' in v['title']:  # the uploader also covers the mobile game
@@ -99,22 +99,22 @@ def main():
         # rechecking this week's video; older ones won't change.
         age = time.time() - v['pubdate']
         settled = old and age > (7 if old.get('dye') else 14) * 86400
-        # bilibili refuses the full-description call from GitHub's machines, so after two weeks
-        # a video counts as done even with only the list's 255-character description.
+        # bilibili may refuse the full-description call, so after two weeks a video counts
+        # as done even with only the list's 255-character description.
         if old and old.get('bvid') == v['bvid'] and settled and (old.get('full_desc') or age > 14 * 86400):
             continue
         entry = {'bvid': v['bvid'], 'aid': v['aid'], 'title': v['title'], 'pubdate': v['pubdate'],
                  'desc': v.get('desc', '')}
-        # The list's desc is cut at 255 chars; keep the full one we have if the view call fails.
+        # The list's desc is cut at 255 chars; keep the full one we have if the desc call fails.
         if old and old.get('bvid') == v['bvid'] and old.get('full_desc'):
             entry['desc'], entry['full_desc'] = old['desc'], True
-        if view_ok:
+        if desc_ok:
             time.sleep(1.2)
-            view = get(f'https://api.bilibili.com/x/web-interface/wbi/view?bvid={v["bvid"]}', tries=2)
-            if view is None:   # refused once means refused for this run; don't spend ~95 s per video retrying
-                view_ok = False
-            elif view.get('desc'):
-                entry['desc'], entry['full_desc'] = view['desc'], True
+            desc = get(f'https://api.bilibili.com/x/web-interface/archive/desc?bvid={v["bvid"]}', tries=2)
+            if desc is None:   # refused once means refused for this run; don't spend ~95 s per video retrying
+                desc_ok = False
+            elif desc:
+                entry['desc'], entry['full_desc'] = desc, True
         time.sleep(1.2)
         entry['dye'] = dye_comment(v['aid']) or (old or {}).get('dye')
         cache[period] = entry
