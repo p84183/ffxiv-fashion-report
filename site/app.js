@@ -877,7 +877,8 @@ function howTag(id, p) {
 function flipBtn(id, p) {
   if (id === craft.id) return '';
   return (p.how !== 'craft' && p.canCraft ? `<button class="link" data-craft-flip="${id}" data-to="craft">改成自己做</button>` : '')
-    + (p.how !== 'npc' && p.how !== 'market' && p.canBuy ? `<button class="link" data-craft-flip="${id}" data-to="buy">改成直接買</button>` : '');
+    + (p.how !== 'npc' && p.how !== 'market' && p.canBuy ? `<button class="link" data-craft-flip="${id}" data-to="buy">改成直接買</button>` : '')
+    + (craft.gather && p.how !== 'gather' && (cItem(id).g || cItem(id).f) ? `<button class="link" data-craft-flip="${id}" data-to="">改成自己採</button>` : '');
 }
 
 // Returns [html, cost]. A crafted item's cost is its whole batches, i.e. the sum of its materials.
@@ -972,7 +973,7 @@ async function renderCraft() {
     // Two gathering spots are plenty for a shopping list.
     const spots = gatherWhere(it);
     const where = [it.s ? npcWhere(it.s) : '', ...spots.slice(0, 2).map((s) => `可採集：${s}`), spots.length > 2 ? `另有 ${spots.length - 2} 個採集點` : ''].filter(Boolean);
-    return `<tr${rowCls(id)}><td>${box(id, esc(it.n))}</td><td class="num">${need[id].toLocaleString()}</td><td>${howTag(id, p)}${where.length ? `<div class="note">${where.map(esc).join('<br>')}</div>` : ''}</td><td class="num">${p.how === 'none' ? '—' : gilN(p.cost)}</td></tr>`;
+    return `<tr${rowCls(id)}><td>${box(id, esc(it.n))}</td><td class="num">${need[id].toLocaleString()}</td><td>${howTag(id, p)} ${flipBtn(id, p)}${where.length ? `<div class="note">${where.map(esc).join('<br>')}</div>` : ''}</td><td class="num">${p.how === 'none' ? '—' : gilN(p.cost)}</td></tr>`;
   }).join('')}`).join('');
   const makeRows = makes.map(([id, text]) => `<li${rowCls(id)}>${box(id, esc(text))}</li>`).join('');
 
@@ -995,7 +996,7 @@ async function renderCraft() {
       <button class="chip" data-craft-clear>清除勾選</button>
       <span id="craft-progress" class="note"></span>
     </div>
-    <p class="note">拿到一樣就勾一樣，勾選只存在這台裝置的瀏覽器。分享連結會帶上道具、數量和做／買的設定，不會帶勾選。</p>
+    <p class="note">拿到一樣就勾一樣，勾選只存在這台裝置的瀏覽器。分享連結會帶上道具、數量、做／買和自己採集的設定，不會帶勾選。</p>
     <div class="scroll-x"><table class="craft-list">
       <thead><tr><th>材料</th><th>數量</th><th>怎麼拿</th><th>小計（金幣）</th></tr></thead>
       <tbody>${buyRows}</tbody>
@@ -1044,7 +1045,7 @@ function craftText() {
 // #craft-<id>[x<qty>][g][.<id>b|c ...]: item, amount, 「能採集的都自己採」, and each material flipped to buy (b) or craft (c).
 const CRAFT_LINK = /^craft-(\d+)(?:x(\d+))?(g?)((?:\.\d+[bc])*)$/;
 const craftHash = () => `#craft-${craft.id}${craft.qty > 1 ? `x${craft.qty}` : ''}${craft.gather ? 'g' : ''}`
-  + Object.entries(craft.force).filter(([id]) => id !== craft.id).map(([id, to]) => `.${id}${to[0]}`).join('');
+  + Object.entries(craft.force).filter(([id]) => id !== craft.id && craftIds(craft.id).has(id)).map(([id, to]) => `.${id}${to[0]}`).join('');
 const craftUrl = () => location.href.split('#')[0] + craftHash();
 const clampQty = (v) => Math.min(999, Math.max(1, Math.floor(Number(v)) || 1));
 function openCraftLink(m) {
@@ -1446,7 +1447,10 @@ document.addEventListener('click', async (e) => {
   if (!t) return;
   if (t.dataset.tab) setTab(t.dataset.tab, true);
   else if (t.dataset.craft) pickCraft(t.dataset.craft);
-  else if (t.dataset.craftFlip) { craft.force[t.dataset.craftFlip] = t.dataset.to; renderCraft(); }
+  else if (t.dataset.craftFlip) {
+    if (t.dataset.to) craft.force[t.dataset.craftFlip] = t.dataset.to; else delete craft.force[t.dataset.craftFlip];   // '' = back to the default
+    renderCraft();
+  }
   else if (t.dataset.craftCopy) copyText(t, t.dataset.craftCopy === 'link' ? craftUrl() : craftText());
   else if ('craftClear' in t.dataset) { setDone([]); document.querySelectorAll('#craft-body [data-done]').forEach((b) => { b.checked = false; }); craftProgress(); }
   else if (t.dataset.world) toggleTaxWorld(Number(t.dataset.world));

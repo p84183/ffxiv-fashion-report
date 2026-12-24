@@ -68,6 +68,13 @@ const link = await page.evaluate(() => navigator.clipboard.readText());
 check('分享連結帶上數量、採集設定和改過的做／買', /#craft-1602x2g\.\d+[bc]$/.test(link));
 check('採集模式下能採的材料歸到採集地點', (await page.$$eval('.craft-list tr.grp th', (ths) => ths.map((t) => t.textContent))).some((g) => g.startsWith('採集・')));
 
+await page.locator('.craft-list [data-craft-flip][data-to="buy"]').first().click();
+await page.waitForSelector('#craft-progress');
+check('採集模式下清單裡改成直接買後，可以按「改成自己採」改回', await page.locator('.craft-list [data-craft-flip][data-to=""]').count() === 1);
+await page.click('.craft-list [data-craft-flip][data-to=""]');
+await page.waitForSelector('#craft-progress');
+check('改回自己採後連結回到原樣', await page.evaluate(() => location.href) === link);
+
 const other = await browser.newPage();
 await other.route('https://universalis.app/**', (route) => route.abort());
 await other.goto(link);
