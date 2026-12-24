@@ -192,7 +192,7 @@
       '<span class="note">剩 ' + left + '／' + FLIPS + ' 次</span></div>';
     if (leftover) status = '<b>這是上次留下的盤面，開新的一局請按「重置」。</b><br>' + status;
     html += '<p class="faux-status">' + status + '</p>';
-    html += '<div class="faux-board-wrap"><div class="faux-board" role="grid" aria-label="奇談遊記盤面">';
+    html += '<div class="faux-board-wrap"><div class="faux-board" role="group" aria-label="奇談遊記盤面">';
     for (var i = 0; i < CELLS; i++) html += tileHtml(board, i);
     html += '</div>' + popoverHtml() + '</div>';
 

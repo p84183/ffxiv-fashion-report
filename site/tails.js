@@ -98,11 +98,11 @@
       '<span class="note">已貼 ' + k + '／' + SEALS + ' 張</span></div>' +
       '<div class="tails-opts"><label>奇想點 <select data-tails-pts>';
     for (var p = 0; p <= MAX_PTS; p++) html += '<option value="' + p + '"' + (p === state.pts ? ' selected' : '') + '>' + p + '</option>';
-    html += '</select></label><span>目標</span><div class="seg" role="radiogroup">' + TARGETS.map(function (t) {
+    html += '</select></label><span>目標</span><div class="seg" role="group" aria-label="目標">' + TARGETS.map(function (t) {
       return '<button data-tails-target="' + t.n + '" aria-pressed="' + (t.n === state.target) + '">' + t.label + '</button>';
     }).join('') + '</div></div>';
     html += '<p class="faux-status tails-status">' + status + '</p>';
-    html += '<div class="tails-board" role="grid" aria-label="天書奇談盤面">';
+    html += '<div class="tails-board" role="group" aria-label="天書奇談盤面">';
     for (var i = 0; i < N; i++) {
       var on = state.mask & 1 << i;
       html += '<button class="faux-cell' + (on ? ' is-sealed' : '') + (inLine & 1 << i ? ' is-line' : '') + '" data-tails-cell="' + i +

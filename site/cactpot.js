@@ -91,7 +91,7 @@
       var cls = 'cp-cell' + (cells[i] ? ' is-open' : '') + (rec ? ' is-rec' : '') + (bestCells[i] ? ' is-best' : '') + (sel === i ? ' is-sel' : '');
       var inner = cells[i] ? String(cells[i])
         : cellVals ? (rec ? '<span class="cp-tag">建議</span>' : '') + '<small>' + fmt(cellVals[i]) + '</small>' : '';
-      return '<button type="button" class="' + cls + '" data-cp-cell="' + i + '" aria-label="第 ' + (Math.floor(i / 3) + 1) + ' 排第 ' + (i % 3 + 1) + ' 格' + (cells[i] ? '：' + cells[i] : '') + '">' + inner + '</button>';
+      return '<button type="button" class="' + cls + '" data-cp-cell="' + i + '" aria-label="第 ' + (Math.floor(i / 3) + 1) + ' 排第 ' + (i % 3 + 1) + ' 格' + (cells[i] ? '：' + cells[i] : cellVals ? (rec ? '，建議' : '') + '，期望 ' + fmt(cellVals[i]) : '') + '">' + inner + '</button>';
     }
     var board = arrow(0) + arrow(1) + arrow(2) + arrow(3) + arrow(4);
     for (var r = 0; r < 3; r++) board += arrow(5 + r) + cell(r * 3) + cell(r * 3 + 1) + cell(r * 3 + 2) + '<div></div>';
