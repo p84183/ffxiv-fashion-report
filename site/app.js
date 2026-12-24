@@ -975,7 +975,7 @@ const WEEKDAY = '日一二三四五六';
 const news = { data: null };
 
 function loadNews() {
-  if (!news.data) news.data = getJSON('data/news.json').catch(() => { news.data = null; return { posts: [] }; });   // retried next time
+  if (!news.data) news.data = getJSON('data/news.json').catch(() => { news.data = null; return { posts: [], failed: true }; });   // retried next time
   return news.data;
 }
 
@@ -1005,7 +1005,7 @@ async function renderNotice() {
 }
 
 async function renderNews() {
-  const { posts } = await loadNews();
+  const { posts, failed } = await loadNews();
   const now = Date.now();
   $('#news-body').innerHTML = posts.length ? `<div class="news">${posts.map((p) => {
     const when = p.maint
@@ -1013,7 +1013,7 @@ async function renderNews() {
     const past = p.maint && new Date(p.maint.end) < now ? ' past' : '';
     return `<div class="news-row${past}"><span class="date">${esc(p.date.slice(5).replace('-', '/'))} <span class="badge c-${esc(p.cat)}">${NEWS_CAT[p.cat] || '其他'}</span></span>
       <a href="${newsUrl(p)}" target="_blank" rel="noopener">${esc(p.title)}</a>${when}</div>`;
-  }).join('')}</div>` : '<p class="empty">目前沒有公告資料。</p>';
+  }).join('')}</div>` : `<p class="empty">${failed ? '公告載入失敗，切到其他分頁再回來會重試。' : '目前沒有公告資料。'}</p>`;
 }
 
 /* ---------- job skills ---------- */
@@ -1350,8 +1350,9 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#detail').hidden = true; });
 // Back/forward or a pasted link: restore the tab named in the hash.
 window.addEventListener('hashchange', () => {
-  if (!state.weeks) return;   // data still loading: init() will read the hash once it arrives; don't wash a period link to #week
   const want = location.hash.slice(1);
+  // Fashion data still loading (or failed): other tabs open now; init() reads a fashion link once the data arrives.
+  if (!state.weeks && !(TAB_NAMES.includes(want) && !FASHION.includes(want)) && !/^craft-\d+$/.test(want)) return;
   const craftLink = want.match(/^craft-(\d+)$/);
   if (craftLink) { setTab('craft'); loadCraft().then(() => { if (craft.data.items[craftLink[1]]?.r) pickCraft(craftLink[1]); }).catch(() => {}); }
   else if (TAB_NAMES.includes(want)) setTab(want);
