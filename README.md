@@ -1,6 +1,6 @@
 # FFXIV 小幫手
 
-FF14 繁中服（台港澳）的小工具網站：每週時尚品鑑的 80 分／滿分搭配與每件裝備、染劑的取得方式，另有市場稅率與價格、職業技能、奇談遊記求解器、官方公告。純靜態網頁，放在 Cloudflare Pages。
+FF14 繁中服（台港澳）的小工具網站：每週時尚品鑑的 80 分／滿分搭配與每件裝備、染劑的取得方式，另有市場稅率與價格、職業技能、奇談遊記求解器、仙人微彩期望值、官方公告。純靜態網頁，放在 Cloudflare Pages。
 
 ## 資料來源
 
@@ -33,6 +33,7 @@ FF14 繁中服（台港澳）的小工具網站：每週時尚品鑑的 80 分�
 - 職業技能：`scripts/build_jobs.py` 在每週二重建道具資料時一起跑。技能名稱和說明用 Teamcraft 的繁中資料（台港澳客戶端）；習得等級、連擊、詠唱、冷卻和累積次數用 ffxiv-datamining-cn 同一個版本的 `Action.csv`（國服比台港澳快約一年，所以不能用最新的）：該 repo 的 commit 訊息標有「patch 7.3」等版本，程式比對每個版本的技能說明數字，和繁中說明最吻合的就是台港澳資料的版本，再跟前一個版本比較出「改版變動」。特性（Trait）寫著「X变为Y」的，表示 X 到高等級會被 Y 取代，連擊圖和練習題只用滿級還會用到的技能。輸出 `site/data/jobs/`（`index.json` 加每個職業一個檔）。`scripts/notify_jobs.py` 在台港澳資料換版本時發一次 Discord，列出各職業有幾個技能調整，並從官網維護公告判斷何時生效（`data/jobs-state.json` 記已通知的版本）。
 
 
+- 仙人微彩（`site/cactpot.js`）：輸入刮刮樂上看到的數字，窮舉剩下數字的所有排法，還能刮時標出刮哪一格期望獎金最高（照最佳打法往下算），刮滿 4 格時列出 8 條線各自的期望獎金。獎金表（總和 6～24 → 金碟幣）各版本相同，已對照英文 wiki、國服灰機 wiki 和台灣玩家的計算器；照最佳打法每張平均約 1,485 金碟幣。網址 `#cactpot` 可直接打開。測試：`tests/cactpot-browser.mjs`。
 - 奇談遊記求解器（`site/faux.js`＋`site/faux-solver.js`）：求解邏輯與社群盤面資料移植自 JoshuaEN 的 [Faux Hollows Solver](https://faux.joshuaen.com/)（[原始碼](https://github.com/JoshuaEN/ffxiv-faux-hollows)，AGPL-3.0），社群資料來自 u/Ylandah 的 Community Data Spreadsheet。`faux-solver.js` 是 `vendor/faux-hollows/` 內上游原始碼（commit `ff0918de32043dd623f8f4f919507235d92eac52`，`src/game/`＋`src/helpers.ts`，community-data-recursive-fast 求解模組）以 esbuild 打包的產物，重建指令見 `scripts/build_faux_solver.sh` 與 `vendor/faux-hollows/README.md`；`faux.js` 是繁中介面。點 1～3 格封鎖就能辨識盤面、其餘封鎖格自動補齊；操作與格子圖示（雙劍／盒子／狐狸／封鎖／空／建議問號／目標，移植自上游 `src/components/`，原始檔 vendor 在 `vendor/faux-hollows/src/components/`）同原站：點格子跳出貼著格子的選項、主要選項依求解階段放大顯示，自動判定的格子點了只顯示說明。目標圖示是建議翻的格子，淡色雙劍／盒子圖示是圖案可能佔據的範圍（照遊戲畫面翻圖案格），淡色狐狸圖示是狐狸可能的位置；實線框是自己記錄的、虛線框是自動判定的。狀態存在瀏覽器 localStorage，可復原／重置；網址 `#faux` 可直接打開這個分頁。
 
 ## 本機建置
