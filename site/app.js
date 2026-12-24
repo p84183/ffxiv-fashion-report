@@ -506,6 +506,7 @@ const tax = { dcs: null, names: null, rates: {}, picked: [] };
 
 // Universalis answers all zeros for a world nobody has uploaded rates for; 5% is the normal rate.
 const hasRates = (r) => r && TAX_CITIES.some(([k]) => r[k]);
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const taxLabel = (v) => (v === undefined ? '—' : v >= 5 ? '不減稅' : `減稅 ${v}%`);
 
 async function taxWorlds() {
@@ -519,8 +520,8 @@ async function taxWorlds() {
 
 async function taxRates(world) {
   if (!tax.rates[world]) tax.rates[world] = getJSON(`${UNIVERSALIS}/tax-rates?world=${world}`)
-    // Numbers only, since they go into HTML; anything else is left out and shown as —.
-    .then((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Number(v)]).filter(([, v]) => Number.isFinite(v))))
+    // Real numbers only, since they go into HTML; anything else is left out and shown as —.
+    .then((r) => Object.fromEntries(Object.entries(r).filter(([, v]) => isNum(v))))
     .catch((err) => { delete tax.rates[world]; throw err; });
   return tax.rates[world];
 }
@@ -603,10 +604,10 @@ function marketEntry(v) {
   // as the world that was checked longest ago (worlds never uploaded are 0 and left out).
   const times = v.worldUploadTimes || {};
   const known = Object.values(times).filter(Boolean);
-  // Numbers only: these values go into the page's HTML.
-  const e = l ? { price: Number(l.pricePerUnit), world: l.worldName, hq: !!l.hq, at: Number(times[l.worldID] || v.lastUploadTime) }
-    : { none: true, at: Number(known.length ? Math.min(...known) : v.lastUploadTime) };
-  return Number.isFinite(e.at) && (e.none || Number.isFinite(e.price)) ? e : null;   // malformed data: no price
+  const e = l ? { price: l.pricePerUnit, world: l.worldName, hq: !!l.hq, at: times[l.worldID] || v.lastUploadTime }
+    : { none: true, at: known.length ? Math.min(...known) : v.lastUploadTime };
+  // Real numbers only: these values go into the page's HTML. Malformed data counts as no price.
+  return isNum(e.at) && (e.none || isNum(e.price)) ? e : null;
 }
 
 function loadPrices(ids) {
