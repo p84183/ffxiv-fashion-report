@@ -968,12 +968,13 @@ async function renderCraft() {
   }
   const makes = order.filter((id) => crafts[id]).reverse().map((id) => {
     const rr = recipeOf(id);
-    return [id, `${cItem(id).n}：${jobName(rr[1])} ${rr[2]} 級，做 ${crafts[id]} 次${rr[3] > 1 ? `（共 ${crafts[id] * rr[3]} 個）` : ''}`];
+    return [id, `${cItem(id).n}：${jobName(rr[1])} ${rr[2]} 級，做 ${crafts[id]} 次${rr[3] > 1 ? `（共 ${crafts[id] * rr[3]} 個）` : ''}${have[id] ? `（另外已有 ${have[id]} 個）` : ''}`];
   });
   craft.list = [...groups, ...makes.length ? [['自己做（照順序）', makes]] : []];
   const done = doneIds();
-  const haveBox = (id) => `<label class="have">已有 <input type="number" min="0" max="9999" inputmode="numeric" data-have="${id}" value="${have[id] || ''}"> 個</label>`;
-  const box = (id, text) => `<label><input type="checkbox" data-done="${id}"${done.includes(id) ? ' checked' : ''}> ${text}</label>`;
+  const haveBox = (id) => `<label class="have">已有 <input type="number" min="0" max="9999" inputmode="numeric" data-have="${id}" aria-label="${esc(cItem(id).n)}已有數量" value="${have[id] || ''}"> 個</label>`;
+  // Nothing left to tick for an item already on hand.
+  const box = (id, text) => (memo[id].how === 'have' ? text : `<label><input type="checkbox" data-done="${id}"${done.includes(id) ? ' checked' : ''}> ${text}</label>`);
   const rowCls = (id) => (done.includes(id) ? ' class="done"' : '');
   const buyRows = [...groups].map(([g, rows]) => `<tr class="grp"><th colspan="4">${esc(g)}</th></tr>${rows.map(([id]) => {
     const p = memo[id];
@@ -1013,7 +1014,7 @@ async function renderCraft() {
     ${makeRows ? `<h3>要自己做的（照這個順序做）</h3><ul class="craft-make">${makeRows}</ul>` : ''}
     <h3>材料樹</h3>
     <p class="note">右邊是每一項的花費，自己做的是整批材料的合計。同一種材料出現在好幾個地方時，上面的清單會合併成整批一起算，所以總花費以「要準備的材料」的合計為準。材料樹不扣「已有」的數量。</p>
-    <div class="craft-tree">${treeHtml(root, qty, memo, 0)[0]}</div>`;
+    <div class="craft-tree">${treeHtml(root, qty, owned ? planAll(root, qty).dec : memo, 0)[0]}</div>`;
   craftProgress();
 }
 
@@ -1537,7 +1538,8 @@ $('#craft-body').addEventListener('change', (e) => {
     const { [hid]: _, ...have } = haveOf();
     const n = Math.min(9999, Math.max(0, Math.floor(Number(e.target.value)) || 0));
     save('craft-have', craft.id, n ? { ...have, [hid]: n } : have);
-    renderCraft();
+    // The list is redrawn, so put the keyboard focus back on this field.
+    renderCraft().then(() => $(`#craft-body [data-have="${hid}"]`)?.focus());
   }
 });
 $('#has-src').addEventListener('change', runSearch);
