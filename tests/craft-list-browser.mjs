@@ -83,6 +83,33 @@ check('打開分享連結還原同一份設定', await other.isChecked('#craft-g
   && await other.evaluate(() => location.href) === link);
 check('別人打開分享連結不帶勾選', (await other.textContent('#craft-progress')).startsWith('已勾 0 /'));
 
+// 已有：填一部分只算還缺的，填滿就移到「已經有了」。
+await page.goto(`${base}#craft-1602x2`);
+await page.waitForSelector('#craft-progress');
+const costOf = async () => page.textContent('.craft-list tfoot .num');
+const before = await costOf();
+const bone = page.locator('.craft-list tr', { hasText: '骨片' });
+await bone.locator('[data-have]').fill('1');
+await bone.locator('[data-have]').press('Enter');
+await page.waitForSelector('#craft-progress');
+check('已有 1 個骨片：還要 1 個、合計變少', (await bone.locator('td.num').first().textContent()).startsWith('1共 2') && await costOf() !== before);
+await bone.locator('[data-have]').fill('5');
+await bone.locator('[data-have]').press('Enter');
+await page.waitForSelector('#craft-progress');
+check('已有的夠了就列在「已經有了」', (await page.$$eval('.craft-list tr.grp th', (t) => t.map((x) => x.textContent))).includes('已經有了'));
+await page.locator('.craft-list tr', { hasText: '青銅錠' }).locator('[data-to="craft"]').click();
+await page.waitForSelector('#craft-progress');
+const ingot = page.locator('.craft-make li', { hasText: '青銅錠' });
+await ingot.locator('[data-have]').fill('2'); await ingot.locator('[data-have]').press('Enter');
+await page.waitForSelector('#craft-progress');
+check('中間材料填已有後不用再做、它的材料也不用準備', await page.locator('.craft-make li', { hasText: '青銅錠' }).count() === 0
+  && await page.locator('.craft-list tr', { hasText: '銅礦' }).count() === 0);
+await page.reload();
+await page.waitForSelector('#craft-progress');
+check('重新整理後已有數量還在', await page.locator('.craft-list tr', { hasText: '骨片' }).locator('[data-have]').inputValue() === '5');
+await page.click('[data-craft-copy="list"]');
+check('複製清單有「已經有了」', (await page.evaluate(() => navigator.clipboard.readText())).includes('骨片・已有 5 個，夠用'));
+
 await page.click('[data-craft-clear]');
 check('清除勾選', (await page.textContent('#craft-progress')).startsWith('已勾 0 /'));
 check('舊的 #craft-<id> 連結還能用', await (async () => {

@@ -813,7 +813,9 @@ function best(id, q, memo, path = new Set()) {
 
 // Decide every item from the total amount the whole tree needs of it. Items are taken in
 // order of their longest recipe path from the top, so all of an item's users come first.
-function planAll(root, qty) {
+// have = how many of each material the player already holds; only the shortfall is planned.
+const HAVE = { how: 'have', cost: 0, missing: new Set() };
+function planAll(root, qty, have = {}) {
   const lvl = { [root]: 0 };
   let changed = true;
   for (let round = 0; changed && round <= MAX_DEPTH; round++) {
@@ -832,16 +834,18 @@ function planAll(root, qty) {
   const need = { [root]: qty };
   const dec = {};
   const crafts = {};
+  const short = {};
   for (const id of order) {
     if (!need[id]) continue;
-    const p = best(id, need[id], memo);
+    short[id] = Math.max(0, need[id] - (have[id] || 0));
+    const p = short[id] ? best(id, short[id], memo) : HAVE;
     dec[id] = p;
     if (p.how !== 'craft') continue;
     const r = recipeOf(id);
-    crafts[id] = Math.ceil(need[id] / r[3]);
+    crafts[id] = Math.ceil(short[id] / r[3]);
     for (const [i, amt] of r[4]) need[i] = (need[i] || 0) + crafts[id] * amt;
   }
-  return { need, dec, crafts, order };
+  return { need, short, dec, crafts, order };
 }
 
 const ET_HOURS = (spawns) => spawns.map((h) => `${h}:00`).join('、');
@@ -871,6 +875,7 @@ function howTag(id, p) {
   if (p.how === 'craft') { const r = recipeOf(id); return `<span class="tag craft">自己做・${esc(jobName(r[1]))} ${r[2]} 級</span>`; }
   if (p.how === 'npc') return `<span class="tag">NPC 買 ${gilN(p.unit)}${p.tribe ? '（部族商人）' : ''}</span>`;
   if (p.how === 'market') return `<span class="tag">市場買 ${gilN(p.unit)}</span>${priceAge(id)}`;
+  if (p.how === 'have') return '<span class="tag">已經有了</span>';
   if (p.how === 'gather') return `<span class="tag">自己採集（${p.canBuy ? '' : '沒有市價，'}不計成本）</span>`;
   return `<span class="tag warn">${it.m ? '市場查不到價格' : '不能在市場交易'}</span>`;
 }
@@ -914,7 +919,9 @@ async function renderCraft() {
   }
   const failed = want.filter((id) => !(id in craft.prices)).length;
   const qty = craft.qty;
-  const { need, dec: memo, crafts, order } = planAll(root, qty);
+  const have = haveOf();
+  const { need, short, dec: memo, crafts, order } = planAll(root, qty, have);
+  const owned = order.some((id) => need[id] && have[id]);
   const r = recipeOf(root);
 
   // Cost of making it = what you pay for everything bought, from the batched totals.
@@ -955,7 +962,7 @@ async function renderCraft() {
   // The shopping list, grouped by where each thing is picked up, with a plain-text line for 「複製清單文字」.
   const groups = new Map();
   for (const id of [...leaves].sort((a, b) => HOW_RANK[memo[a].how] - HOW_RANK[memo[b].how])) {
-    const [g, line] = pickup(id, memo[id], need[id]);
+    const [g, line] = pickup(id, memo[id], short[id], have[id]);
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push([id, line]);
   }
@@ -964,7 +971,8 @@ async function renderCraft() {
     return [id, `${cItem(id).n}：${jobName(rr[1])} ${rr[2]} 級，做 ${crafts[id]} 次${rr[3] > 1 ? `（共 ${crafts[id] * rr[3]} 個）` : ''}`];
   });
   craft.list = [...groups, ...makes.length ? [['自己做（照順序）', makes]] : []];
-  const done = craftDone()[doneKey()] || [];
+  const done = doneIds();
+  const haveBox = (id) => `<label class="have">已有 <input type="number" min="0" max="9999" inputmode="numeric" data-have="${id}" value="${have[id] || ''}"> 個</label>`;
   const box = (id, text) => `<label><input type="checkbox" data-done="${id}"${done.includes(id) ? ' checked' : ''}> ${text}</label>`;
   const rowCls = (id) => (done.includes(id) ? ' class="done"' : '');
   const buyRows = [...groups].map(([g, rows]) => `<tr class="grp"><th colspan="4">${esc(g)}</th></tr>${rows.map(([id]) => {
@@ -973,16 +981,16 @@ async function renderCraft() {
     // Two gathering spots are plenty for a shopping list.
     const spots = gatherWhere(it);
     const where = [it.s ? npcWhere(it.s) : '', ...spots.slice(0, 2).map((s) => `可採集：${s}`), spots.length > 2 ? `另有 ${spots.length - 2} 個採集點` : ''].filter(Boolean);
-    return `<tr${rowCls(id)}><td>${box(id, esc(it.n))}</td><td class="num">${need[id].toLocaleString()}</td><td>${howTag(id, p)} ${flipBtn(id, p)}${where.length ? `<div class="note">${where.map(esc).join('<br>')}</div>` : ''}</td><td class="num">${p.how === 'none' ? '—' : gilN(p.cost)}</td></tr>`;
+    return `<tr${rowCls(id)}><td>${box(id, esc(it.n))}</td><td class="num">${short[id].toLocaleString()}${have[id] ? `<div class="note">共 ${need[id].toLocaleString()}</div>` : ''}</td><td>${haveBox(id)} ${howTag(id, p)} ${flipBtn(id, p)}${where.length ? `<div class="note">${where.map(esc).join('<br>')}</div>` : ''}</td><td class="num">${p.how === 'none' ? '—' : gilN(p.cost)}</td></tr>`;
   }).join('')}`).join('');
-  const makeRows = makes.map(([id, text]) => `<li${rowCls(id)}>${box(id, esc(text))}</li>`).join('');
+  const makeRows = makes.map(([id, text]) => `<li${rowCls(id)}>${box(id, esc(text))} ${haveBox(id)}</li>`).join('');
 
   body.innerHTML = `
     <div class="card craft-sum">
       <h3>${esc(cItem(root).n)} ×${qty}</h3>
       <p class="note">${esc(jobName(r[1]))} ${r[2]} 級配方，一次做出 ${r[3]} 個。${otherJobs(root)}</p>
       <table class="craft-cmp"><tbody>
-        <tr><th>自己做（材料成本${craft.gather ? '，自己採集的不算錢' : ''}${made > qty ? `，做出 ${made} 個` : ''}）</th><td class="num">${gilN(makeCost)} 金幣${missing.length ? '＋查不到價格的材料' : ''}</td></tr>
+        <tr><th>自己做（材料成本${craft.gather ? '，自己採集的不算錢' : ''}${owned ? '，已有的不算錢' : ''}${made > qty ? `，做出 ${made} 個` : ''}）</th><td class="num">${gilN(makeCost)} 金幣${missing.length ? '＋查不到價格的材料' : ''}</td></tr>
         <tr><th>直接買 ${qty} 個（市場最低價）</th><td class="num">${mkt != null ? `${gilN(mkt)} 金幣` : '查不到'}${priceAge(root)}</td></tr>
         ${npc != null ? `<tr><th>NPC 商店</th><td class="num">${gilN(npc)} 金幣<span class="note">・${esc(npcAt(cItem(root).s))}</span></td></tr>` : ''}
       </tbody></table>
@@ -996,47 +1004,51 @@ async function renderCraft() {
       <button class="chip" data-craft-clear>清除勾選</button>
       <span id="craft-progress" class="note"></span>
     </div>
-    <p class="note">拿到一樣就勾一樣，勾選只存在這台裝置的瀏覽器。分享連結會帶上道具、數量、做／買和自己採集的設定，不會帶勾選。</p>
+    <p class="note">拿到一樣就勾一樣。已經有一部分的，在「已有」填數量，數量和花費就只算還缺的（填了中間材料，它要用的材料也會跟著少）。勾選和已有數量只存在這台裝置的瀏覽器；分享連結會帶上道具、數量、做／買和自己採集的設定，不會帶勾選和已有數量。</p>
     <div class="scroll-x"><table class="craft-list">
-      <thead><tr><th>材料</th><th>數量</th><th>怎麼拿</th><th>小計（金幣）</th></tr></thead>
+      <thead><tr><th>材料</th><th>還要</th><th>怎麼拿</th><th>小計（金幣）</th></tr></thead>
       <tbody>${buyRows}</tbody>
       <tfoot><tr><th colspan="3">合計</th><th class="num">${gilN(makeCost)}</th></tr></tfoot>
     </table></div>
     ${makeRows ? `<h3>要自己做的（照這個順序做）</h3><ul class="craft-make">${makeRows}</ul>` : ''}
     <h3>材料樹</h3>
-    <p class="note">右邊是每一項的花費，自己做的是整批材料的合計。同一種材料出現在好幾個地方時，上面的清單會合併成整批一起算，所以總花費以「要準備的材料」的合計為準。</p>
+    <p class="note">右邊是每一項的花費，自己做的是整批材料的合計。同一種材料出現在好幾個地方時，上面的清單會合併成整批一起算，所以總花費以「要準備的材料」的合計為準。材料樹不扣「已有」的數量。</p>
     <div class="craft-tree">${treeHtml(root, qty, memo, 0)[0]}</div>`;
   craftProgress();
 }
 
 // Group title and copy-text line for one thing to pick up. Groups sort market → NPC → gathering → unknown.
-const HOW_RANK = { market: 0, npc: 1, gather: 2, none: 3 };
-function pickup(id, p, n) {
+const HOW_RANK = { market: 0, npc: 1, gather: 2, none: 3, have: 4 };
+function pickup(id, p, n, have) {
   const it = cItem(id);
-  const head = `${it.n} ×${n.toLocaleString()}`;
+  if (p.how === 'have') return ['已經有了', `${it.n}・已有 ${have} 個，夠用`];
+  const head = `${it.n} ×${n.toLocaleString()}${have ? `（另外已有 ${have} 個）` : ''}`;
   if (p.how === 'market') return ['市場布告板', `${head}・最低價每個 ${gilN(p.unit)} 金幣`];
   if (p.how === 'npc') return [`NPC 商店・${it.s[2]}`, `${head}・${it.s[1]} X:${it.s[3]} Y:${it.s[4]}・每個 ${gilN(p.unit)} 金幣`];
   if (p.how === 'gather') return [`採集・${(it.g?.length ? craft.data.nodes[it.g[0]] : craft.data.fish[it.f[0]])[0]}`, `${head}・${gatherWhere(it)[0]}`];
   return ['查不到怎麼取得', head];
 }
 
-// Ticks are kept per item and amount, for the last 20 lists.
-const doneKey = () => `${craft.id}x${craft.qty}`;
-const craftDone = () => (craft.done ||= (() => { try { return JSON.parse(store.get('craft-done')) || {}; } catch (_) { return {}; } })());
-function setDone(ids) {
-  const all = craftDone();
-  delete all[doneKey()];
-  if (ids.length) all[doneKey()] = ids;
-  craft.done = Object.fromEntries(Object.entries(all).slice(-20));
-  store.set('craft-done', JSON.stringify(craft.done));
+// Ticks (per item and amount) and 已有 counts (per item) stay in this browser, for the last 20 lists each.
+const saved = {};
+const savedAll = (name) => (saved[name] ||= (() => { try { return JSON.parse(store.get(name)) || {}; } catch (_) { return {}; } })());
+function save(name, key, v) {
+  const all = savedAll(name);
+  delete all[key];
+  if (Object.keys(v).length) all[key] = v;
+  saved[name] = Object.fromEntries(Object.entries(all).slice(-20));
+  store.set(name, JSON.stringify(saved[name]));
 }
+const doneKey = () => `${craft.id}x${craft.qty}`;
+const doneIds = () => savedAll('craft-done')[doneKey()] || [];
+const haveOf = () => savedAll('craft-have')[craft.id] || {};
 function craftProgress() {
   const boxes = [...document.querySelectorAll('#craft-body [data-done]')];
   boxes.forEach((b) => b.closest('tr, li').classList.toggle('done', b.checked));
   $('#craft-progress').textContent = `已勾 ${boxes.filter((b) => b.checked).length} / ${boxes.length} 項`;
 }
 function craftText() {
-  const done = craftDone()[doneKey()] || [];
+  const done = doneIds();
   return [`${cItem(craft.id).n} ×${craft.qty} 的材料清單`,
     ...craft.list.flatMap(([g, rows]) => ['', `【${g}】`, ...rows.map(([id, line]) => `${done.includes(id) ? '☑' : '☐'} ${line}`)]),
     '', craftUrl()].join('\n');
@@ -1452,7 +1464,7 @@ document.addEventListener('click', async (e) => {
     renderCraft();
   }
   else if (t.dataset.craftCopy) copyText(t, t.dataset.craftCopy === 'link' ? craftUrl() : craftText());
-  else if ('craftClear' in t.dataset) { setDone([]); document.querySelectorAll('#craft-body [data-done]').forEach((b) => { b.checked = false; }); craftProgress(); }
+  else if ('craftClear' in t.dataset) { save('craft-done', doneKey(), []); document.querySelectorAll('#craft-body [data-done]').forEach((b) => { b.checked = false; }); craftProgress(); }
   else if (t.dataset.world) toggleTaxWorld(Number(t.dataset.world));
   else if (t.dataset.job) {
     jobs.cur = jobs.cur === t.dataset.job ? null : t.dataset.job;
@@ -1516,11 +1528,17 @@ $('#craft-qty').addEventListener('change', () => {
 });
 $('#craft-gather').addEventListener('change', (e) => { craft.gather = e.target.checked; renderCraft(); });
 $('#craft-body').addEventListener('change', (e) => {
-  const id = e.target.dataset.done;
-  if (!id) return;
-  const ids = (craftDone()[doneKey()] || []).filter((x) => x !== id);
-  setDone(e.target.checked ? [...ids, id] : ids);
-  craftProgress();
+  const { done: id, have: hid } = e.target.dataset;
+  if (id) {
+    const ids = doneIds().filter((x) => x !== id);
+    save('craft-done', doneKey(), e.target.checked ? [...ids, id] : ids);
+    craftProgress();
+  } else if (hid) {
+    const { [hid]: _, ...have } = haveOf();
+    const n = Math.min(9999, Math.max(0, Math.floor(Number(e.target.value)) || 0));
+    save('craft-have', craft.id, n ? { ...have, [hid]: n } : have);
+    renderCraft();
+  }
 });
 $('#has-src').addEventListener('change', runSearch);
 // The switch sits on the two pages it affects (時尚品鑑 and 市場稅率); both copies stay in step.
