@@ -107,11 +107,20 @@ await ingot.locator('[data-have]').fill('2'); await ingot.locator('[data-have]')
 await page.waitForSelector('#craft-progress');
 check('中間材料填已有後不用再做、它的材料也不用準備', await page.locator('.craft-make li', { hasText: '青銅錠' }).count() === 0
   && await page.locator('.craft-list tr', { hasText: '銅礦' }).count() === 0);
+// Typing in one 已有 field and then clicking another keeps focus on the one clicked.
+const fire = page.locator('.craft-list tr', { hasText: '火之碎晶' }).locator('[data-have]');
+const wind = page.locator('.craft-list tr', { hasText: '土之碎晶' }).locator('[data-have]');
+await fire.fill('1');
+await wind.click();
+await page.waitForTimeout(300);
+await page.keyboard.type('1');
+check('填完一格再點另一格，焦點不會被拉回', await page.locator('.craft-list tr', { hasText: '火之碎晶' }).locator('[data-have]').inputValue() === '1'
+  && await page.locator('.craft-list tr', { hasText: '土之碎晶' }).locator('[data-have]').inputValue() === '1');
 await page.reload();
 await page.waitForSelector('#craft-progress');
 check('重新整理後已有數量還在', await page.locator('.craft-list tr', { hasText: '骨片' }).locator('[data-have]').inputValue() === '5');
 await page.click('[data-craft-copy="list"]');
-check('複製清單有「已經有了」', (await page.evaluate(() => navigator.clipboard.readText())).includes('骨片・已有 5 個，夠用'));
+check('複製清單有「已經有了」', (await page.evaluate(() => navigator.clipboard.readText())).includes('・ 骨片・已有 5 個，夠用'));
 
 await page.click('[data-craft-clear]');
 check('清除勾選', (await page.textContent('#craft-progress')).startsWith('已勾 0 /'));

@@ -1019,10 +1019,11 @@ async function renderCraft() {
 }
 
 // Group title and copy-text line for one thing to pick up. Groups sort market → NPC → gathering → unknown.
+const HAVE_GROUP = '已經有了';
 const HOW_RANK = { market: 0, npc: 1, gather: 2, none: 3, have: 4 };
 function pickup(id, p, n, have) {
   const it = cItem(id);
-  if (p.how === 'have') return ['已經有了', `${it.n}・已有 ${have} 個，夠用`];
+  if (p.how === 'have') return [HAVE_GROUP, `${it.n}・已有 ${have} 個，夠用`];
   const head = `${it.n} ×${n.toLocaleString()}${have ? `（另外已有 ${have} 個）` : ''}`;
   if (p.how === 'market') return ['市場布告板', `${head}・最低價每個 ${gilN(p.unit)} 金幣`];
   if (p.how === 'npc') return [`NPC 商店・${it.s[2]}`, `${head}・${it.s[1]} X:${it.s[3]} Y:${it.s[4]}・每個 ${gilN(p.unit)} 金幣`];
@@ -1051,7 +1052,7 @@ function craftProgress() {
 function craftText() {
   const done = doneIds();
   return [`${cItem(craft.id).n} ×${craft.qty} 的材料清單`,
-    ...craft.list.flatMap(([g, rows]) => ['', `【${g}】`, ...rows.map(([id, line]) => `${done.includes(id) ? '☑' : '☐'} ${line}`)]),
+    ...craft.list.flatMap(([g, rows]) => ['', `【${g}】`, ...rows.map(([id, line]) => `${g === HAVE_GROUP ? '・' : done.includes(id) ? '☑' : '☐'} ${line}`)]),
     '', craftUrl()].join('\n');
 }
 
@@ -1538,8 +1539,12 @@ $('#craft-body').addEventListener('change', (e) => {
     const { [hid]: _, ...have } = haveOf();
     const n = Math.min(9999, Math.max(0, Math.floor(Number(e.target.value)) || 0));
     save('craft-have', craft.id, n ? { ...have, [hid]: n } : have);
-    // The list is redrawn, so put the keyboard focus back on this field.
-    renderCraft().then(() => $(`#craft-body [data-have="${hid}"]`)?.focus());
+    // The list is redrawn: once focus has settled, keep it on whichever 已有 field holds it (this one, or the next one tabbed/tapped to).
+    setTimeout(async () => {
+      const f = document.activeElement?.dataset?.have;
+      await renderCraft();
+      if (f) $(`#craft-body [data-have="${f}"]`)?.focus();
+    });
   }
 });
 $('#has-src').addEventListener('change', runSearch);
