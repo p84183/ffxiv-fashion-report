@@ -83,6 +83,54 @@ check('打開分享連結還原同一份設定', await other.isChecked('#craft-g
   && await other.evaluate(() => location.href) === link);
 check('別人打開分享連結不帶勾選', (await other.textContent('#craft-progress')).startsWith('已勾 0 /'));
 
+// 已有：填一部分只算還缺的，填滿就移到「已經有了」。
+await page.goto(`${base}#craft-1602x2`);
+await page.waitForSelector('#craft-progress');
+// 已有 redraws the list a moment after the change event: wait until the old list is gone.
+async function typeHave(loc, v) {
+  await page.evaluate(() => { document.querySelector('#craft-body h3').stale = true; });
+  await loc.fill(v);
+  await loc.press('Enter');
+  await page.waitForFunction(() => !document.querySelector('#craft-body h3')?.stale);
+}
+const costOf = async () => page.textContent('.craft-list tfoot .num');
+const before = await costOf();
+const bone = page.locator('.craft-list tr', { hasText: '骨片' });
+await typeHave(bone.locator('[data-have]'), '1');
+check('已有 1 個骨片：還要 1 個、合計變少', (await bone.locator('td.num').first().textContent()).startsWith('1共 2') && await costOf() !== before);
+check('按 Enter 後焦點留在同一個已有欄位', await page.evaluate(() => document.activeElement?.dataset.have) === await bone.locator('[data-have]').getAttribute('data-have'));
+await typeHave(bone.locator('[data-have]'), '5');
+check('材料樹照全額顯示、不出現已經有了', !(await page.textContent('.craft-tree')).includes('已經有了'));
+check('已經有了的不用打勾', await page.locator('.craft-list tr', { hasText: '骨片' }).locator('[data-done]').count() === 0);
+check('已有的夠了就列在「已經有了」', (await page.$$eval('.craft-list tr.grp th', (t) => t.map((x) => x.textContent))).includes('已經有了'));
+await page.locator('.craft-list tr', { hasText: '青銅錠' }).locator('[data-to="craft"]').click();
+await page.waitForSelector('#craft-progress');
+const ingot = page.locator('.craft-make li', { hasText: '青銅錠' });
+await typeHave(ingot.locator('[data-have]'), '2');
+check('中間材料填已有後不用再做、它的材料也不用準備', await page.locator('.craft-make li', { hasText: '青銅錠' }).count() === 0
+  && await page.locator('.craft-list tr', { hasText: '銅礦' }).count() === 0);
+// Typing in one 已有 field and then clicking another keeps focus on the one clicked.
+const fire = page.locator('.craft-list tr', { hasText: '火之碎晶' }).locator('[data-have]');
+const wind = page.locator('.craft-list tr', { hasText: '土之碎晶' }).locator('[data-have]');
+await fire.fill('1');
+await wind.click();
+await page.waitForTimeout(300);
+await page.keyboard.type('1');
+check('填完一格再點另一格，焦點不會被拉回', await page.locator('.craft-list tr', { hasText: '火之碎晶' }).locator('[data-have]').inputValue() === '1'
+  && await page.locator('.craft-list tr', { hasText: '土之碎晶' }).locator('[data-have]').inputValue() === '1');
+const fireRow = page.locator('.craft-list tr', { hasText: '火之碎晶' });
+await page.evaluate(() => { document.querySelector('#craft-body h3').stale = true; });
+await fireRow.locator('[data-have]').fill('2');
+await page.keyboard.press('Tab');
+const tabbedTo = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60));
+await page.waitForFunction(() => !document.querySelector('#craft-body h3')?.stale);
+check('填完按 Tab，重繪後焦點在下一個控制項', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 60)) === tabbedTo && tabbedTo.includes('data-'));
+await page.reload();
+await page.waitForSelector('#craft-progress');
+check('重新整理後已有數量還在', await page.locator('.craft-list tr', { hasText: '骨片' }).locator('[data-have]').inputValue() === '5');
+await page.click('[data-craft-copy="list"]');
+check('複製清單有「已經有了」', (await page.evaluate(() => navigator.clipboard.readText())).includes('・ 骨片・已有 5 個，夠用'));
+
 await page.click('[data-craft-clear]');
 check('清除勾選', (await page.textContent('#craft-progress')).startsWith('已勾 0 /'));
 check('舊的 #craft-<id> 連結還能用', await (async () => {
