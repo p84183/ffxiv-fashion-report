@@ -137,6 +137,43 @@ check('舊的 #craft-<id> 連結還能用', await (async () => {
   await page.goto(`${base}#craft-5065`); await page.waitForSelector('#craft-progress');
   return await page.inputValue('#craft-qty') === '1' && (await page.textContent('.craft-sum h3')).includes('秘銀錠');
 })());
+// 限時採集點倒數：特級治療劑 (4554) 要薩維奈槲寄生，採集點艾歐澤亞時間 17:00 出現、每次 3 小時。
+// One Eorzea day is 70 real minutes, so a multiple of 4,200,000 ms is Eorzea 00:00; one Eorzea minute is 35/12 s.
+const ET_DAY = 4200000;
+const etAt = (h, m) => Math.ceil(Date.UTC(2026, 11, 25) / ET_DAY) * ET_DAY + (h * 60 + m) * 35000 / 12;
+const tctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Taipei' });
+await tctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+await tctx.route('https://universalis.app/**', (route) => route.fulfill({ json: { items: {} } }));
+async function openAt(t) {
+  const p = await tctx.newPage();
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.clock.install({ time: t });
+  await p.goto(`${base}#craft-4554`);
+  await p.waitForSelector('#craft-progress');
+  return p;
+}
+let tp = await openAt(etAt(18, 0));
+let timer = tp.locator('.craft-list tr', { hasText: '薩維奈槲寄生' }).locator('.gtimer');
+check('出現中：顯示還剩多久（艾歐澤亞 18:00，還有 2 小時 = 現實 5 分 50 秒）', (await timer.textContent()) === '現在能採，還剩 5 分 50 秒');
+check('出現中的倒數有醒目樣式', await timer.evaluate((el) => el.classList.contains('open')));
+const mist = tp.locator('.craft-list tr', { hasText: '薩維奈槲寄生' }).locator('[data-have]');
+await mist.click();
+await tp.keyboard.type('1');
+const sameNode = await timer.evaluate((el) => { window.timerNode = el; return true; });
+await tp.clock.runFor(1000);
+check('每秒更新倒數', (await timer.textContent()) === '現在能採，還剩 5 分 49 秒');
+check('倒數更新不重繪清單、焦點和輸入中的數字都還在', sameNode && await timer.evaluate((el) => el === window.timerNode)
+  && await tp.evaluate(() => document.activeElement?.dataset.have) === await mist.getAttribute('data-have') && await mist.inputValue() === '1');
+tp = await openAt(etAt(16, 0));
+timer = tp.locator('.craft-list tr', { hasText: '薩維奈槲寄生' }).locator('.gtimer');
+const wait = await timer.textContent();
+const appear = new Date(etAt(17, 0)).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
+check('還沒出現：顯示還要等多久和現實時間幾點出現', wait === `還要等 2 分 55 秒（約 ${appear} 出現）`);
+await tp.click('[data-craft-copy="list"]');
+const ttext = await tp.evaluate(() => navigator.clipboard.readText());
+check('複製文字有出現時間和持續多久、沒有會過時的倒數', ttext.includes('艾歐澤亞時間 17:00 出現，每次 3 小時') && !ttext.includes('還要等'));
+await tctx.close();
+
 check('沒有 JS 錯誤', errors.length === 0);
 await browser.close();
 srv.close();

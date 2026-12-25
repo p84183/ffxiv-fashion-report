@@ -11,7 +11,7 @@
   jobs    製作與採集職業 id -> 繁中名稱
   recipes [成品, 職業, 等級, 一次做出幾個, [[材料, 數量], ...]]（同一成品有多個配方時，等級低的在前）
   items   道具 id -> {n 名稱, m 1=可在市場交易, r 配方索引, g 採集點索引, f 釣場索引, s [NPC 金幣價, 商人, 地點, x, y, 1=部族商人（可能要聲望或任務）]}
-  nodes   [地區, x, y, 等級, 類型, 限時採集點出現的艾歐澤亞時間（不限時就省略）]
+  nodes   [地區, x, y, 等級, 類型, 限時採集點出現的艾歐澤亞時間, 每次出現多久（艾歐澤亞分鐘）]（不限時就省略後兩項）
           類型 0 採掘、1 碎石（採礦工），2 採伐、3 割取（園藝工），4/5 刺魚
   fish    [地區, x, y, 等級]
 """
@@ -79,7 +79,7 @@ for nid, n in sorted(load("nodes.json").items(), key=lambda kv: int(kv[0])):
     row = [map_place(n["map"]), round(n.get("x") or 0, 1), round(n.get("y") or 0, 1), n.get("level", 0), n.get("type", 0)]
     # Teamcraft 的 legendary 也標在 2.x 的未知採集點上，不能用來判斷要不要傳承錄，所以只留出現時間。
     if n.get("spawns"):
-        row.append(n["spawns"])
+        row += [n["spawns"], n.get("duration") or 120]
     idx = len(out_nodes)
     out_nodes.append(row)
     for i in wanted:
