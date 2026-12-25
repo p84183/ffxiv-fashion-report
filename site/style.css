@@ -271,6 +271,8 @@ button.link { font: inherit; font-size: 13px; background: none; border: 0; paddi
 .craft-list tr.grp th { background: var(--accent-soft); font-weight: 600; }
 .craft-list tr.done, .craft-make .done { opacity: .5; }
 .craft-list tr.done td:first-child label, .craft-make .done label:first-child { text-decoration: line-through; }
+.gtimer { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gtimer.open { color: var(--accent); font-weight: 600; }
 @media (max-width: 520px) {
   /* Each material becomes a small card: name, amount and subtotal on top, how to get it below. */
   .craft-list thead { display: none; }

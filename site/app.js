@@ -849,16 +849,49 @@ function planAll(root, qty, have = {}) {
 }
 
 const ET_HOURS = (spawns) => spawns.map((h) => `${h}:00`).join('、');
-function gatherWhere(it) {
+// Eorzea time runs 3600/175 times faster: one Eorzea day is 70 real minutes, one Eorzea minute 35/12 real seconds.
+const ET_MIN_MS = 35000 / 12;
+const etMinute = (now) => Math.floor(now / ET_MIN_MS) % 1440;
+// Real ms until a timed node closes (open) or next appears, from the spawn hours and how many Eorzea minutes it stays.
+function nodeWindow(spawns, dur, now = Date.now()) {
+  const m = etMinute(now);
+  const into = Math.min(...spawns.map((h) => (m - h * 60 + 1440) % 1440));
+  const off = (now % ET_MIN_MS);
+  if (into < dur) return { open: true, ms: (dur - into) * ET_MIN_MS - off };
+  return { open: false, ms: Math.min(...spawns.map((h) => (h * 60 - m + 1440) % 1440 || 1440)) * ET_MIN_MS - off };
+}
+const mmss = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)} 分 ${s % 60} 秒`; };
+const hhmm = (t) => new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+function timerText(el, now) {
+  const w = nodeWindow(el.dataset.spawns.split(',').map(Number), Number(el.dataset.dur), now);
+  el.classList.toggle('open', w.open);
+  el.textContent = w.open ? `現在能採，還剩 ${mmss(w.ms)}` : `還要等 ${mmss(w.ms)}（約 ${hhmm(now + w.ms)} 出現）`;
+}
+// One ticker for every countdown in the list; it updates only the countdown text, so the list (and its focus) isn't redrawn.
+let timerTick = 0;
+function startTimers() {
+  const tick = () => {
+    const els = document.querySelectorAll('#craft-body .gtimer');
+    if (!els.length) { clearInterval(timerTick); timerTick = 0; return; }
+    const now = Date.now();
+    els.forEach((el) => timerText(el, now));
+  };
+  tick();
+  if (!timerTick && document.querySelector('#craft-body .gtimer')) timerTick = setInterval(tick, 1000);
+}
+// live = HTML for the list, with a real-time countdown after each timed node; otherwise plain text (copy text).
+function gatherWhere(it, live) {
   const out = [];
   for (const i of it.g || []) {
-    const [place, x, y, lv, type, spawns] = craft.data.nodes[i];
-    const timed = spawns && spawns.length ? `，限時採集點：艾歐澤亞時間 ${ET_HOURS(spawns)} 出現` : '';
-    out.push(`${jobName(GATHER_JOB[type])} ${lv} 級・${place} X:${x} Y:${y}${timed}`);
+    const [place, x, y, lv, type, spawns, dur] = craft.data.nodes[i];
+    const timed = spawns ? `，限時採集點：艾歐澤亞時間 ${ET_HOURS(spawns)} 出現，每次 ${dur / 60} 小時` : '';
+    const text = `${jobName(GATHER_JOB[type])} ${lv} 級・${place} X:${x} Y:${y}${timed}`;
+    out.push(live ? esc(text) + (spawns ? `・<span class="gtimer" data-spawns="${spawns}" data-dur="${dur}"></span>` : '') : text);
   }
   for (const i of it.f || []) {
     const [place, x, y, lv] = craft.data.fish[i];
-    out.push(`${jobName(18)} ${lv} 級・${place} X:${x} Y:${y}`);
+    const text = `${jobName(18)} ${lv} 級・${place} X:${x} Y:${y}`;
+    out.push(live ? esc(text) : text);
   }
   return out;
 }
@@ -979,10 +1012,12 @@ async function renderCraft() {
   const buyRows = [...groups].map(([g, rows]) => `<tr class="grp"><th colspan="4">${esc(g)}</th></tr>${rows.map(([id]) => {
     const p = memo[id];
     const it = cItem(id);
-    // Two gathering spots are plenty for a shopping list.
-    const spots = gatherWhere(it);
-    const where = [it.s ? npcWhere(it.s) : '', ...spots.slice(0, 2).map((s) => `可採集：${s}`), spots.length > 2 ? `另有 ${spots.length - 2} 個採集點` : ''].filter(Boolean);
-    return `<tr${rowCls(id)}><td>${box(id, esc(it.n))}</td><td class="num">${short[id].toLocaleString()}${have[id] ? `<div class="note">共 ${need[id].toLocaleString()}</div>` : ''}</td><td>${haveBox(id)} ${howTag(id, p)} ${flipBtn(id, p)}${where.length ? `<div class="note">${where.map(esc).join('<br>')}</div>` : ''}</td><td class="num">${p.how === 'none' ? '—' : gilN(p.cost)}</td></tr>`;
+    // Two gathering spots are plenty for a shopping list, but a timed item shows all of its (at most 3)
+    // so a spot that is up now is never hidden behind 「另有 N 個」.
+    const spots = gatherWhere(it, true);
+    const cap = it.g?.some((i) => craft.data.nodes[i][5]) ? 3 : 2;
+    const where = [it.s ? esc(npcWhere(it.s)) : '', ...spots.slice(0, cap).map((s) => `可採集：${s}`), spots.length > cap ? `另有 ${spots.length - cap} 個採集點` : ''].filter(Boolean);
+    return `<tr${rowCls(id)}><td>${box(id, esc(it.n))}</td><td class="num">${short[id].toLocaleString()}${have[id] ? `<div class="note">共 ${need[id].toLocaleString()}</div>` : ''}</td><td>${haveBox(id)} ${howTag(id, p)} ${flipBtn(id, p)}${where.length ? `<div class="note">${where.join('<br>')}</div>` : ''}</td><td class="num">${p.how === 'none' ? '—' : gilN(p.cost)}</td></tr>`;
   }).join('')}`).join('');
   const makeRows = makes.map(([id, text]) => `<li${rowCls(id)}>${box(id, esc(text))} ${id === root ? '' : haveBox(id)}</li>`).join('');
 
@@ -1016,6 +1051,7 @@ async function renderCraft() {
     <p class="note">右邊是每一項的花費，自己做的是整批材料的合計。同一種材料出現在好幾個地方時，上面的清單會合併成整批一起算，所以總花費以「要準備的材料」的合計為準。材料樹不扣「已有」的數量。</p>
     <div class="craft-tree">${treeHtml(root, qty, owned ? planAll(root, qty).dec : memo, 0)[0]}</div>`;
   craftProgress();
+  startTimers();
 }
 
 // Group title and copy-text line for one thing to pick up. Groups sort market → NPC → gathering → unknown.
