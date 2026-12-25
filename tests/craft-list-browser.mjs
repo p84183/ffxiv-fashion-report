@@ -144,11 +144,11 @@ const etAt = (h, m) => Math.ceil(Date.UTC(2026, 11, 25) / ET_DAY) * ET_DAY + (h 
 const tctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Taipei' });
 await tctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
 await tctx.route('https://universalis.app/**', (route) => route.fulfill({ json: { items: {} } }));
-async function openAt(t) {
+async function openAt(t, hash = 'craft-4554') {
   const p = await tctx.newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   await p.clock.install({ time: t });
-  await p.goto(`${base}#craft-4554`);
+  await p.goto(`${base}#${hash}`);
   await p.waitForSelector('#craft-progress');
   return p;
 }
@@ -172,6 +172,11 @@ check('還沒出現：顯示還要等多久和現實時間幾點出現', wait ==
 await tp.click('[data-craft-copy="list"]');
 const ttext = await tp.evaluate(() => navigator.clipboard.readText());
 check('複製文字有出現時間和持續多久、沒有會過時的倒數', ttext.includes('艾歐澤亞時間 17:00 出現，每次 3 小時') && !ttext.includes('還要等'));
+// 火之晶簇有 3 個限時採集點，現在出現的是第 3 個（19:00 起 3 小時）：3 個都要列出來，不能藏在「另有 1 個」裡。
+tp = await openAt(etAt(20, 15), 'craft-1673g');
+const cluster = tp.locator('.craft-list tr', { hasText: '火之晶簇' });
+check('限時材料的 3 個採集點都列出，正在出現的那個看得到', await cluster.locator('.gtimer').count() === 3
+  && await cluster.locator('.gtimer.open').count() === 1 && !(await cluster.textContent()).includes('另有'));
 await tctx.close();
 
 check('沒有 JS 錯誤', errors.length === 0);

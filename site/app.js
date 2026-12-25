@@ -1012,9 +1012,11 @@ async function renderCraft() {
   const buyRows = [...groups].map(([g, rows]) => `<tr class="grp"><th colspan="4">${esc(g)}</th></tr>${rows.map(([id]) => {
     const p = memo[id];
     const it = cItem(id);
-    // Two gathering spots are plenty for a shopping list.
+    // Two gathering spots are plenty for a shopping list, but a timed item shows all of its (at most 3)
+    // so a spot that is up now is never hidden behind 「另有 N 個」.
     const spots = gatherWhere(it, true);
-    const where = [it.s ? esc(npcWhere(it.s)) : '', ...spots.slice(0, 2).map((s) => `可採集：${s}`), spots.length > 2 ? `另有 ${spots.length - 2} 個採集點` : ''].filter(Boolean);
+    const cap = it.g?.some((i) => craft.data.nodes[i][5]) ? 3 : 2;
+    const where = [it.s ? esc(npcWhere(it.s)) : '', ...spots.slice(0, cap).map((s) => `可採集：${s}`), spots.length > cap ? `另有 ${spots.length - cap} 個採集點` : ''].filter(Boolean);
     return `<tr${rowCls(id)}><td>${box(id, esc(it.n))}</td><td class="num">${short[id].toLocaleString()}${have[id] ? `<div class="note">共 ${need[id].toLocaleString()}</div>` : ''}</td><td>${haveBox(id)} ${howTag(id, p)} ${flipBtn(id, p)}${where.length ? `<div class="note">${where.join('<br>')}</div>` : ''}</td><td class="num">${p.how === 'none' ? '—' : gilN(p.cost)}</td></tr>`;
   }).join('')}`).join('');
   const makeRows = makes.map(([id, text]) => `<li${rowCls(id)}>${box(id, esc(text))} ${id === root ? '' : haveBox(id)}</li>`).join('');
