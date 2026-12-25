@@ -837,7 +837,7 @@ function planAll(root, qty, have = {}) {
   const short = {};
   for (const id of order) {
     if (!need[id]) continue;
-    short[id] = Math.max(0, need[id] - (have[id] || 0));
+    short[id] = Math.max(0, need[id] - (id === root ? 0 : have[id] || 0));
     const p = short[id] ? best(id, short[id], memo) : HAVE;
     dec[id] = p;
     if (p.how !== 'craft') continue;
@@ -983,7 +983,7 @@ async function renderCraft() {
     const where = [it.s ? npcWhere(it.s) : '', ...spots.slice(0, 2).map((s) => `可採集：${s}`), spots.length > 2 ? `另有 ${spots.length - 2} 個採集點` : ''].filter(Boolean);
     return `<tr${rowCls(id)}><td>${box(id, esc(it.n))}</td><td class="num">${short[id].toLocaleString()}${have[id] ? `<div class="note">共 ${need[id].toLocaleString()}</div>` : ''}</td><td>${haveBox(id)} ${howTag(id, p)} ${flipBtn(id, p)}${where.length ? `<div class="note">${where.map(esc).join('<br>')}</div>` : ''}</td><td class="num">${p.how === 'none' ? '—' : gilN(p.cost)}</td></tr>`;
   }).join('')}`).join('');
-  const makeRows = makes.map(([id, text]) => `<li${rowCls(id)}>${box(id, esc(text))} ${haveBox(id)}</li>`).join('');
+  const makeRows = makes.map(([id, text]) => `<li${rowCls(id)}>${box(id, esc(text))} ${id === root ? '' : haveBox(id)}</li>`).join('');
 
   body.innerHTML = `
     <div class="card craft-sum">
