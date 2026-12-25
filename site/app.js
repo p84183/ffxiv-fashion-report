@@ -1044,6 +1044,12 @@ function save(name, key, v) {
 const doneKey = () => `${craft.id}x${craft.qty}`;
 const doneIds = () => savedAll('craft-done')[doneKey()] || [];
 const haveOf = () => savedAll('craft-have')[craft.id] || {};
+// The focused control in the craft list as a selector of its data- attributes, so focus survives a redraw.
+function focusSel() {
+  const el = document.activeElement;
+  if (!el?.closest('#craft-body')) return null;
+  return [...el.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join('') || null;
+}
 function craftProgress() {
   const boxes = [...document.querySelectorAll('#craft-body [data-done]')];
   boxes.forEach((b) => b.closest('tr, li').classList.toggle('done', b.checked));
@@ -1539,11 +1545,11 @@ $('#craft-body').addEventListener('change', (e) => {
     const { [hid]: _, ...have } = haveOf();
     const n = Math.min(9999, Math.max(0, Math.floor(Number(e.target.value)) || 0));
     save('craft-have', craft.id, n ? { ...have, [hid]: n } : have);
-    // The list is redrawn: once focus has settled, keep it on whichever 已有 field holds it (this one, or the next one tabbed/tapped to).
+    // The list is redrawn: once focus has settled (Enter, Tab, Shift+Tab or a tap), put it back on the same control.
     setTimeout(async () => {
-      const f = document.activeElement?.dataset?.have;
+      const sel = focusSel();
       await renderCraft();
-      if (f) $(`#craft-body [data-have="${f}"]`)?.focus();
+      if (sel) $(`#craft-body ${sel}`)?.focus();
     });
   }
 });
